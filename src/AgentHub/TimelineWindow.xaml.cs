@@ -12,6 +12,7 @@ using AgentHub.Services;
 using AgentHub.Services.Context;
 using AgentHub.Services.History;
 using AgentHub.Services.Instructions;
+using AgentHub.Services.Story;
 using AgentHub.Services.Timeline;
 using Brush = System.Windows.Media.Brush;
 using MessageBox = System.Windows.MessageBox;
@@ -61,6 +62,11 @@ public partial class TimelineWindow : Window
     private List<PullRequestFact>? _pullRequests;
     private bool _pullRequestsRead;
     private readonly SquashMatcher _squashes;
+
+    // The repository's story (StoryService), by session transcript file name: one sentence per message the owner sent.
+    private Dictionary<string, List<StoryEntry>> _story = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Story sentences shown on a session card without expanding it; the rest are in the card's Story section.</summary>
+    private const int StoryShown = 3;
 
     /// <summary>Raised by a session card's "Open in History": the folder the session ran in and its transcript.</summary>
     public event Action<string, string>? HistoryRequested;
@@ -236,16 +242,17 @@ public partial class TimelineWindow : Window
                 _pullRequestsRead = true;
             }
             var squashes = await _squashes.MatchAsync(commits, BranchGraph.OpenTips(commits, tips), SquashMatcher.FromPullRequests(_pullRequests, commits));
-            var model = await Task.Run(() =>
+            var (model, story) = await Task.Run(() =>
             {
                 var sessions = TimelineSource.ReadSessions(_scope, _archiveRoot);
-                return TimelineBuilder.Build(sessions, commits, tips, DateTimeOffset.UtcNow, squashes);
+                return (TimelineBuilder.Build(sessions, commits, tips, DateTimeOffset.UtcNow, squashes), StoryStore.BySession(_scope.Root));
             });
             if (generation != _generation) return;
             _model = model;
+            _story = story;
             UpdateReviewButtons();
 
-            var signature = Signature(model);
+            var signature = Signature(model) + string.Join("|", story.Select(kv => $"{kv.Key}:{kv.Value.Count}"));
             if (forced || signature != _signature)
             {
                 _signature = signature;
@@ -524,8 +531,23 @@ public partial class TimelineWindow : Window
         if (session.Folder is not null && _scope.Folders.Count > 1) bits.Add(Path.GetFileName(session.Folder.TrimEnd(Path.DirectorySeparatorChar)));
         card.Meta.Text = string.Join(" · ", bits);
 
+        // The story of the session, newest lines under the header: what the owner was doing, in a sentence a message
+        var story = _story.GetValueOrDefault(Path.GetFileName(summary.FilePath)) ?? [];
+        if (story.Count > 0)
+        {
+            card.Lead.Margin = new Thickness(16, 6, 0, 0);
+            if (story.Count > StoryShown)
+                card.Lead.Children.Add(new TextBlock { Text = $"… {story.Count - StoryShown} earlier in the story", Foreground = Dim, FontSize = 11, Margin = new Thickness(0, 0, 0, 2) });
+            foreach (var entry in story.TakeLast(StoryShown)) card.Lead.Children.Add(StoryLine(entry, _scope.Folders.Count > 1));
+        }
+
         MakeExpandable(card, row.Key, body =>
         {
+            if (story.Count > StoryShown)
+            {
+                body.Children.Add(Section("Story"));
+                foreach (var entry in story) body.Children.Add(StoryLine(entry, _scope.Folders.Count > 1));
+            }
             var prompts = new StackPanel();
             body.Children.Add(Section("Prompts"));
             body.Children.Add(prompts);
@@ -577,6 +599,26 @@ public partial class TimelineWindow : Window
             });
         }
         return card.Border;
+    }
+
+    /// <summary>One story sentence: its time, the sentence, and the message it came from (with folder and branch) on hover.</summary>
+    private static FrameworkElement StoryLine(StoryEntry entry, bool showFolder)
+    {
+        var line = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
+        var time = new TextBlock { Text = entry.Time.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture), Foreground = Dim, FontSize = 10, Width = 38, Margin = new Thickness(0, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        DockPanel.SetDock(time, Dock.Left);
+        line.Children.Add(time);
+        var where = string.Join(" · ", new[] { showFolder ? Path.GetFileName(entry.Folder.TrimEnd(Path.DirectorySeparatorChar)) : null, entry.Branch }.Where(s => !string.IsNullOrEmpty(s)));
+        line.Children.Add(new TextBlock
+        {
+            Text = entry.Sentence,
+            Foreground = Body,
+            FontSize = 12,
+            FontStyle = FontStyles.Italic,
+            TextWrapping = TextWrapping.Wrap,
+            ToolTip = $"You wrote: {entry.Prompt}{(where.Length > 0 ? "\n" + where : "")}"
+        });
+        return line;
     }
 
     private async Task LoadPromptsAsync(StackPanel target, TimelineSessionInput session)

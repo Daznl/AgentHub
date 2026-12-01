@@ -22,11 +22,12 @@ public static class ClaudePrint
     /// Print mode, JSON envelope with schema-checked output, no tools, no MCP servers, no saved session, and no settings
     /// or CLAUDE.md of the user's own (they would leak into the answer), with the given system prompt.
     /// </summary>
-    public static IReadOnlyList<string> Arguments(string systemPrompt, string schema) =>
+    public static IReadOnlyList<string> Arguments(string systemPrompt, string schema, string? model = null) =>
     [
         "-p", "--output-format", "json", "--json-schema", schema,
         "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "",
-        "--system-prompt", systemPrompt
+        "--system-prompt", systemPrompt,
+        .. string.IsNullOrWhiteSpace(model) ? Array.Empty<string>() : ["--model", model]
     ];
 
     /// <summary>
@@ -35,13 +36,13 @@ public static class ClaudePrint
     /// missing, reports an error (not signed in, usage limit) or replies in an unexpected form.
     /// </summary>
     public static async Task<JsonDocument> RunAsync(ProcessRunner runner, string claudeCommand, string systemPrompt, string schema, string request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? model = null, TimeSpan? timeout = null)
     {
         Directory.CreateDirectory(WorkingDirectory);
         (int ExitCode, string StdOut, string StdErr) run;
         try
         {
-            run = await runner.RunAsync(claudeCommand, Arguments(systemPrompt, schema), WorkingDirectory, cancellationToken, Timeout, standardInput: request);
+            run = await runner.RunAsync(claudeCommand, Arguments(systemPrompt, schema, model), WorkingDirectory, cancellationToken, timeout ?? Timeout, standardInput: request);
         }
         catch (Win32Exception)
         {

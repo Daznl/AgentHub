@@ -47,6 +47,7 @@ public sealed class MoveLocations
         new("runs", "Template runs", "Runs of advanced templates kept on this computer (⏯ Runs).", MoveItemKind.Files),
         new("pane-orchestrators", "Pane orchestrators", "Each pane orchestrator's working folder and system prompt.", MoveItemKind.Files),
         new("timeline", "Timeline reviews", "Reports written by the Timeline's reviews.", MoveItemKind.Files),
+        new("story", "Repository stories", "The story of each repository: one sentence per message you sent, shown on the Timeline's session cards.", MoveItemKind.Files),
     ];
 
     public static MoveItem Item(string key) => Items.First(i => i.Key == key);
@@ -60,6 +61,7 @@ public sealed class MoveLocations
     public required string RunsDir { get; init; }
     public required string PaneOrchestratorsDir { get; init; }
     public required string TimelineDir { get; init; }
+    public required string StoryDir { get; init; }
 
     /// <summary>This computer's folders, from the same settings and environment overrides the rest of AgentHub uses.</summary>
     public static MoveLocations ForThisComputer(AppSettings settings, string settingsDir) => new()
@@ -73,6 +75,7 @@ public sealed class MoveLocations
         RunsDir = new RunStore().Root,
         PaneOrchestratorsDir = PaneOrchestrator.DefaultSessionsRoot,
         TimelineDir = TimelineReview.ReportRoot,
+        StoryDir = Story.StoryStore.Root,
     };
 
     /// <summary>The folder that holds <paramref name="key"/>'s files on this computer.</summary>
@@ -90,6 +93,7 @@ public sealed class MoveLocations
         "runs" => RunsDir,
         "pane-orchestrators" => PaneOrchestratorsDir,
         "timeline" => TimelineDir,
+        "story" => StoryDir,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Unknown move item."),
     };
 

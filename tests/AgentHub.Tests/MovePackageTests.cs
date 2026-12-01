@@ -40,6 +40,7 @@ public class MovePackageTests : IDisposable
             RunsDir = Path.Combine(data, "runs"),
             PaneOrchestratorsDir = Path.Combine(data, "pane-orchestrators"),
             TimelineDir = Path.Combine(data, "timeline"),
+            StoryDir = Path.Combine(data, "story"),
         };
     }
 

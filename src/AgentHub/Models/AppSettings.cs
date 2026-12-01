@@ -95,6 +95,16 @@ public sealed class AppSettings
     /// <summary>Where the history archive lives. Keep it outside synced folders and Git: transcripts can be gigabytes and hold secrets.</summary>
     public string HistoryArchiveDirectory { get; set; } = Services.History.HistoryArchiver.DefaultRoot;
 
+    /// <summary>
+    /// Keep each repository's story: every message the owner sends in any Claude Code or Codex session becomes one sentence,
+    /// written by Claude Code (<see cref="StoryModel"/>) on the owner's login, kept under <c>C:\data\agenthub\story</c> and shown
+    /// on the Timeline's session cards. Only the messages and the end of the reply before a short one are sent.
+    /// </summary>
+    public bool StoryEnabled { get; set; } = true;
+
+    /// <summary>The Claude model that writes the story's sentences (passed as <c>--model</c>); a small one is plenty. Empty: Claude Code's default.</summary>
+    public string StoryModel { get; set; } = "haiku";
+
     /// <summary>Last folder chosen for "open a shell in a folder"; the picker starts here next time.</summary>
     public string? LastTerminalFolder { get; set; }
 
