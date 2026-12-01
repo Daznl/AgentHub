@@ -4,6 +4,29 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-01: repository story
+
+Branch `feature/session-story`. The owner asked for "a little agent that runs alongside all of the runs": it reads only the messages the owner sends, writes one sentence per message of what the owner did (looking at the agent's last reply when the message is unclear), keeps one story per repository that new sessions continue, copes with parallel sessions (two Raptor projects open at once), shows in the Timeline tree as an explanation of what was happening, and never gets overwhelmed by context.
+
+Built (design in `docs/ARCHITECTURE.md`, "Repository story"; use in README):
+- `StoryService` starts with the main window, every 20 s tails every transcript written in the last 30 min, writes through `StoryWriter` (haiku, `claude -p`, bounded request) into `C:\data\agenthub\story\<repo>-<hash>.ndjson`; place kept in `state.json`.
+- Timeline session cards show the last three sentences, the rest under **Story**.
+- `GitFolder` (git facts from `.git` files) replaced `WorldService`'s private copy.
+- `ClaudePrint` takes an optional model and timeout.
+- Move package carries the stories (`story` item, `.ndjson` only).
+
+Decisions taken without asking:
+- **Story keyed by `origin` URL**, so worktrees, a second clone and another computer share one story. Without a remote, by the main folder path.
+- **"Unclear" = under 200 characters**: only then the last 600 characters of the previous reply are sent.
+- **Haiku** writes the sentences (`storyModel`), about 4 s per batch. On by default (`storyEnabled`).
+- **No backfill**: sessions begun before the first start are followed from their end.
+- **Left out:** housekeeping slash commands, `!` shell commands, image notes, `[AGENTHUB]` and orchestrator-sent messages. The model may return an empty sentence for "thanks" and the like.
+- Stories in `C:\data\agenthub\story`, not in the repositories (no untracked files in the owner's repositories).
+
+Checked: 9 new unit tests and the whole suite (5 runs in a row green, 479 passed). Live: haiku gave "Approved showing the story on each session card in the Timeline rather than in a separate window." for a bare "yes". The keeper over this computer's real transcripts wrote this session's and a parallel Raptor session's lines into two stories, each tagged with its own session and branch (`C:\data\agenthub\tests\story-real`).
+
+Not done: the Timeline card has not been looked at on screen (opening a window needs the owner's go); not on the taskbar install.
+
 ## Side piece, 2026-11-26: move to another computer
 
 Branch `feature/move-computer`. The owner wants to move AgentHub, with all past sessions, to another computer by zipping it up and sending it over Teams. Built: ⚙ Settings is now a menu (📝 Edit settings.json, 📦 Move to another computer…) and `MoveWindow` packs or unpacks one zip. Design and rules are in `docs/ARCHITECTURE.md` ("Moving to another computer") and README. Measured on this computer: about 2.6 GB of source data, 2.5 GB of it Claude Code transcripts.

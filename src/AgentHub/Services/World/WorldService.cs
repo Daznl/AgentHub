@@ -426,36 +426,9 @@ public sealed class WorldService : IDisposable
     private string? BranchOf(string folder)
     {
         if (_branches.TryGetValue(folder, out var cached) && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromSeconds(30)) return cached.Branch;
-        string? branch = null;
-        try
-        {
-            var head = Path.Combine(GitDir(folder) ?? "", "HEAD");
-            if (File.Exists(head) && File.ReadAllText(head).Trim() is { } text && text.StartsWith("ref: refs/heads/", StringComparison.Ordinal))
-                branch = text["ref: refs/heads/".Length..];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var branch = GitFolder.Branch(folder);
         _branches[folder] = (branch, DateTimeOffset.UtcNow);
         return branch;
-    }
-
-    /// <summary>The git directory for a folder inside a working tree: <c>.git</c> itself, or where a worktree's <c>.git</c> file points.</summary>
-    private static string? GitDir(string folder)
-    {
-        for (var dir = new DirectoryInfo(folder); dir is not null; dir = dir.Parent)
-        {
-            var git = Path.Combine(dir.FullName, ".git");
-            if (Directory.Exists(git)) return git;
-            if (File.Exists(git))
-            {
-                var line = File.ReadAllText(git).Trim();
-                if (line.StartsWith("gitdir:", StringComparison.Ordinal))
-                {
-                    var target = line["gitdir:".Length..].Trim();
-                    return Path.IsPathRooted(target) ? target : Path.GetFullPath(Path.Combine(dir.FullName, target));
-                }
-            }
-        }
-        return null;
     }
 
     // ---------------------------------------------------------------- events

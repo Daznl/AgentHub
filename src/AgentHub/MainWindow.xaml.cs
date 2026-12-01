@@ -148,6 +148,7 @@ public partial class MainWindow : Window
                 ? $"Settings from the other computer could not be merged ({importError}). They wait in {SettingsImport.PendingFileName} for the next start."
                 : $"Settings: {_settingsService.SettingsPath}";
         StartHistoryArchive();
+        StartStory();
         _ = RefreshFoundFoldersAsync();
         _foundFoldersTimer.Start();
 
@@ -561,6 +562,7 @@ public partial class MainWindow : Window
             if (next != pane.OrchestratorView) pane.ShowOrchestrator(next);
         }
         NoteOrchestratorsForWorld();
+        NoteOrchestratorsForStory();
     }
 
     /// <summary>The orchestration templates every 🧭 Orchestrate menu offers.</summary>
@@ -2549,6 +2551,7 @@ public partial class MainWindow : Window
     {
         _usageRefreshTimer.Stop();
         StopWorld(); // Godot keeps showing the last state; the files just stop changing
+        StopStory(); // its place in each transcript is saved; the next start carries on from there
         // Runs under way are kept as paused: their sessions live on without AgentHub, their orchestrators do not.
         foreach (var run in _paneRuns.Values) run.Recorder.Close("AgentHub was closed while this run was under way.");
         _paneRuns.Clear();

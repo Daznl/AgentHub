@@ -79,6 +79,8 @@ public static class MoveExporter
         "todo" => List(root, recurse: false, keep: r => TodoDocument.FileNames.Contains(r, StringComparer.OrdinalIgnoreCase)),
         "history-claude" => ArchiveOnly(root, locations.Root("claude-projects")),
         "history-codex" => ArchiveOnly(root, locations.Root("codex-sessions")),
+        // The stories only: where the story keeper stands in this computer's transcripts means nothing on another
+        "story" => List(root, recurse: false, keep: r => r.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase)),
         _ => List(root, recurse: true, keep: _ => true),
     };
 
