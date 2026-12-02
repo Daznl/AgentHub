@@ -35,12 +35,12 @@ public sealed class WaitArrows : FrameworkElement
         InvalidateVisual();
     }
 
-    private (int Row, int Lane, string Text)? _drop;
+    private (int Row, int Lane, int Depth, string Text)? _drop;
     private static readonly Brush DropBrush = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2F, 0xD4, 0xF5)));
     private static readonly Brush DropText = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x06, 0x1A, 0x22)));
 
-    /// <summary>While a box is dragged: a line across its column where it would land, with the date it would get. Null hides it.</summary>
-    public void ShowDrop((int Row, int Lane, string Text)? drop)
+    /// <summary>While a box is dragged: a line where it would land, indented to the level it would take, with where and when. Null hides it.</summary>
+    public void ShowDrop((int Row, int Lane, int Depth, string Text)? drop)
     {
         if (_drop == drop) return;
         _drop = drop;
@@ -52,7 +52,7 @@ public sealed class WaitArrows : FrameworkElement
         if (_drop is not { } d || d.Lane >= _layout.Lanes.Count || d.Row >= _layout.Rows.Count) return;
         var laneX = ProjectRootRow.DateWidth + _layout.Lanes.Take(d.Lane).Sum(ProjectRootRow.LaneWidth);
         var y = (d.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2) * _zoom - _top;
-        var x1 = (laneX + ProjectRootRow.BoxLeft(0)) * _zoom - _left;
+        var x1 = (laneX + ProjectRootRow.BoxLeft(d.Depth)) * _zoom - _left;
         var x2 = (laneX + ProjectRootRow.BoxRight(_layout.Lanes[d.Lane])) * _zoom - _left;
         var pen = new Pen(DropBrush, 2) { DashStyle = DashStyles.Dash };
         pen.Freeze();

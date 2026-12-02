@@ -741,28 +741,31 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (RootList.Items.Count > 0) RootList.ScrollIntoView(RootList.Items[^1]);
     }
 
-    // ---- Dragging a task up or down its column -----------------------------------------------------------------
+    // ---- Dragging a task: up and down for when, sideways for its level and project ------------------------------
 
-    /// <summary>The dragged node, where it is now, and the row under the mouse; null when the drag is not one of ours.</summary>
-    private (PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Lane, int Row)? DragTarget(DragEventArgs e)
+    /// <summary>The dragged node, where it is now, and where it would land; null when the drag is not one of ours or cannot land there.</summary>
+    private (PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Row, int Lane, DropPlan Plan)? DragTarget(DragEventArgs e)
     {
-        if (e.Data.GetData(ProjectRootRow.DragFormat) is not string key || key.Split('|') is not [var projectId, var nodeId]) return null;
+        if (e.Data.GetData(ProjectRootRow.DragFormat) is not string key || key.Split('|') is not [var projectId, var nodeId, var grab]) return null;
         if (_store.Get(projectId) is not { } project || project.Find(nodeId) is not { } found || _layout.Find(nodeId) is not { } at) return null;
         if (FindScroller() is not { } scroller || _layout.Rows.Count == 0) return null;
-        var y = e.GetPosition(RootList).Y;
-        var row = (int)Math.Floor((scroller.VerticalOffset + y) / (ProjectRootRow.RowHeight * _zoom));
-        return (project, found.Node, found.Parent, at.Row, at.Lane, Math.Clamp(row, 0, _layout.Rows.Count - 1));
+        var mouse = e.GetPosition(RootList);
+        var row = Math.Clamp((int)Math.Floor((scroller.VerticalOffset + mouse.Y) / (ProjectRootRow.RowHeight * _zoom)), 0, _layout.Rows.Count - 1);
+        // Across: the column under the mouse, and the level where the box's left edge now is.
+        var x = (scroller.HorizontalOffset + mouse.X) / _zoom;
+        var lane = 0;
+        var laneX = ProjectRootRow.DateWidth;
+        while (lane < _layout.Lanes.Count - 1 && x > laneX + ProjectRootRow.LaneWidth(_layout.Lanes[lane]))
+            laneX += ProjectRootRow.LaneWidth(_layout.Lanes[lane++]);
+        var left = x - double.Parse(grab, CultureInfo.InvariantCulture) - laneX;
+        var depth = (int)Math.Round((left - ProjectRootRow.BoxLeft(0)) / RootGutter.ColumnWidth);
+        if (PlanDrops.Plan(_layout, found.Node, at.Row, row, lane, depth) is not { } plan) return null;
+        return (project, found.Node, found.Parent, at.Row, row, lane, plan);
     }
 
     private void RootList_DragOver(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (DragTarget(e) is not { } t)
-        {
-            e.Effects = DragDropEffects.None;
-            return;
-        }
-        e.Effects = DragDropEffects.Move;
         // Near the top or bottom edge the list scrolls, so a box can travel further than the screen.
         if (FindScroller() is { } scroller)
         {
@@ -770,14 +773,24 @@ public partial class ProjectsWindow : Window, IProjectRowHost
             if (y < 30) scroller.ScrollToVerticalOffset(scroller.VerticalOffset - 12);
             else if (y > scroller.ViewportHeight - 30) scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 12);
         }
-        if (t.Row == t.FromRow)
+        if (DragTarget(e) is not { } t)
+        {
+            e.Effects = DragDropEffects.None;
+            Arrows.ShowDrop(null);
+            return;
+        }
+        e.Effects = DragDropEffects.Move;
+        if (Unchanged(t))
         {
             Arrows.ShowDrop(null);
             return;
         }
-        var when = DropStart(t.Parent, PlanMoves.DropTime(_layout, t.Row, t.Row > t.FromRow));
-        Arrows.ShowDrop((t.Row, t.Lane, Format(when)));
+        var where = ReferenceEquals(t.Plan.Parent, t.Plan.Project) ? $"in “{Short(t.Plan.Project.Title, 30)}”" : $"under “{Short(t.Plan.Parent.Title, 30)}”";
+        Arrows.ShowDrop((t.Row, t.Lane, t.Plan.Depth, $"{where} · {Format(t.Plan.Start)}"));
     }
+
+    private static bool Unchanged((PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Row, int Lane, DropPlan Plan) t) =>
+        t.Plan.Parent.Id == t.Parent?.Id && t.Plan.Start == t.Node.Created;
 
     private void RootList_DragLeave(object sender, DragEventArgs e) => Arrows.ShowDrop(null);
 
@@ -785,20 +798,64 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     {
         Arrows.ShowDrop(null);
         e.Handled = true;
-        if (DragTarget(e) is not { } t || t.Row == t.FromRow) return;
-        var target = PlanMoves.DropTime(_layout, t.Row, t.Row > t.FromRow);
-        DateTimeOffset got = default;
+        if (DragTarget(e) is not { } t || Unchanged(t)) return;
+        var plan = t.Plan;
+        var moved = t.Node.Id;
         var under = t.Node.SelfAndDescendants().Count() - 1;
-        ChangeNode(t.Project.Id, t.Node.Id, (_, n, parent) => got = PlanMoves.Move(n, parent, target));
-        StatusText.Text = $"“{Short(t.Node.Title, 50)}” now starts {Format(got)}"
-                          + (under > 0 ? $", with the {under} under it moved by as much" : "")
-                          + (got > target ? $": not before “{Short(t.Parent?.Title ?? "", 40)}”, which it is part of." : ".");
-        _selected = (t.Project.Id, t.Node.Id);
-        Rebuild(reveal: t.Node.Id);
+        var sameParent = plan.Parent.Id == t.Parent?.Id;
+        DateTimeOffset got = default;
+        if (sameParent)
+            ChangeNode(t.Project.Id, moved, (_, n, parent) => got = PlanMoves.Move(n, parent, plan.Start));
+        else if (plan.Project.Id == t.Project.Id)
+            ChangeNode(t.Project.Id, moved, (p, n, parent) =>
+            {
+                if (p.Find(plan.Parent.Id)?.Node is not { } newParent || n.Find(newParent.Id) is not null) return;
+                parent?.Children.Remove(n);
+                newParent.Children.Add(n);
+                got = PlanMoves.Move(n, newParent, plan.Start);
+            });
+        else if (!MoveToProject(t.Project, t.Node, plan, out got)) return;
+        _collapsed.Remove(plan.Parent.Id);
+        SaveCollapsed();
+        var where = ReferenceEquals(plan.Parent, plan.Project) ? $"a task of “{Short(plan.Project.Title, 40)}”" : $"under “{Short(plan.Parent.Title, 40)}”";
+        StatusText.Text = $"“{Short(t.Node.Title, 50)}” is now {where}, starting {Format(got)}"
+                          + (under > 0 ? $", with the {under} under it" : "") + "." + (StatusText.Text.Contains("Opened again") ? " " + StatusText.Text[StatusText.Text.IndexOf("Opened again", StringComparison.Ordinal)..] : "");
+        _selected = (plan.Project.Id, moved);
+        Rebuild(reveal: moved);
     }
 
-    /// <summary>The start a drop would give, not before the parent.</summary>
-    private static DateTimeOffset DropStart(PlanNode? parent, DateTimeOffset when) => parent is not null && when < parent.Created ? parent.Created : when;
+    /// <summary>Moves a task, with everything under it, into another project: added there first, then taken out of its own, so a failure never loses it.</summary>
+    private bool MoveToProject(PlanNode from, PlanNode node, DropPlan plan, out DateTimeOffset got)
+    {
+        DateTimeOffset start = default;
+        var added = false;
+        StatusText.Text = "";
+        try
+        {
+            var doneBefore = PlanCascade.DoneIds(_store.Projects);
+            _store.Change(plan.Project.Id, p =>
+            {
+                if (p.Find(plan.Parent.Id)?.Node is not { } newParent || p.Find(node.Id) is not null) return;
+                newParent.Children.Add(node);
+                start = PlanMoves.Move(node, newParent, plan.Start);
+                added = true;
+            });
+            if (added)
+                _store.Change(from.Id, p =>
+                {
+                    if (p.Find(node.Id) is { Parent: { } parent } found) parent.Children.Remove(found.Node);
+                });
+            doneBefore.ExceptWith(PlanCascade.DoneIds(_store.Projects));
+            if (doneBefore.Count > 0 && PlanCascade.ReopenWaiters(_store, doneBefore) is { Count: > 0 } reopened)
+                StatusText.Text = "Opened again, as they waited on it: " + string.Join(", ", reopened.Take(4).Select(r => $"“{Short(r, 40)}”")) + ".";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"Could not move the task:\n{ex.Message}", "AgentHub - Projects", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        got = start;
+        return added;
+    }
 
     // ---- Zoom and which project states show, kept between openings -------------------------------------------
 

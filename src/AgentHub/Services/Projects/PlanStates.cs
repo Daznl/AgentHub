@@ -248,3 +248,34 @@ public static class PlanCascade
         return open;
     }
 }
+
+/// <summary>Where a dragged task would land: its project, its new parent, its level in the column and its start.</summary>
+public sealed record DropPlan(PlanNode Project, PlanNode Parent, int Depth, DateTimeOffset Start);
+
+public static class PlanDrops
+{
+    /// <summary>
+    /// Works out a drop of <paramref name="node"/> (shown on <paramref name="fromRow"/>) onto <paramref name="row"/> of column
+    /// <paramref name="lane"/>, at the level the box was dragged to (<paramref name="wantedDepth"/>, 1 for a task of the
+    /// project). Like an outline: the box goes after the last box above that spot (before the one there when dragged up),
+    /// and can be a sub-task of that box, or a sibling of it or of any task above it, up to a task of the project. It never
+    /// goes inside itself. Null when there is nothing above that spot in the column (before the project starts).
+    /// </summary>
+    public static DropPlan? Plan(RootLayout layout, PlanNode node, int fromRow, int row, int lane, int wantedDepth)
+    {
+        if (lane < 0 || lane >= layout.Lanes.Count || row < 0 || row >= layout.Rows.Count) return null;
+        var moving = node.SelfAndDescendants().Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        var down = row > fromRow;
+        PlanNode? anchor = null;
+        for (var r = down || row == fromRow ? row : row - 1; r >= 0 && anchor is null; r--)
+            if (layout.Rows[r].Cells[lane]?.Node is { } n && !moving.Contains(n.Id)) anchor = n;
+        if (anchor is null) return null;
+        var path = new List<PlanNode>();
+        for (PlanNode? n = anchor; n is not null; n = layout.States.Parent(n)) path.Insert(0, n);
+        var depth = Math.Clamp(wantedDepth, 1, path.Count);
+        var parent = path[depth - 1];
+        var start = row == fromRow ? node.Created : PlanMoves.DropTime(layout, row, down);
+        if (start < parent.Created) start = parent.Created;
+        return new DropPlan(layout.Lanes[lane].Project, parent, depth, start);
+    }
+}
