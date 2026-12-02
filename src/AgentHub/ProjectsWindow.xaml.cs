@@ -16,9 +16,9 @@ using TextBox = System.Windows.Controls.TextBox;
 namespace AgentHub;
 
 /// <summary>
-/// Every project's to-do list in one place, drawn as roots on a time line (<see cref="ProjectRoots"/>): a project is a
-/// root, its tasks branch off it when they are added and its sub-tasks off them, each gets a tick when done, and the dates
-/// run down the left, oldest at the top and now at the bottom. Rows can be closed to hide what is under them. Projects are
+/// Every project's to-do list in one place (<see cref="ProjectRoots"/>): each project has its own column, its tasks going
+/// down beneath it on the day they started and its sub-tasks under them, each with a tick when done, and the dates run down
+/// the left, oldest at the top and now at the bottom. Boxes can be closed to hide what is under them. Projects are
 /// kept by <see cref="ProjectStore"/>, one file each under <c>C:\data\agenthub\projects</c>; every change is written at once.
 /// </summary>
 public partial class ProjectsWindow : Window, IProjectRowHost
@@ -31,6 +31,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     /// <summary>The selected node and its project, kept by id so it survives a rebuild and a reread of the file.</summary>
     private (string Project, string Node)? _selected;
     private bool _rebuilding;
+    private RootLayout _layout = new([], []);
 
     /// <param name="sources">Where ⬇ Repositories reads from: the registered repositories and how to ask Claude Code.</param>
     public ProjectsWindow(ProjectStore? store = null, ProjectSources? sources = null)
@@ -63,23 +64,42 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var offset = scroller?.VerticalOffset ?? 0;
 
         var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show);
-        var layout = ProjectRoots.Build(_store.Projects, options);
-        var views = layout.Rows.Select(r => new RootRowView(r, layout.Columns, this)).ToList();
+        var across = scroller?.HorizontalOffset ?? 0;
+        _layout = ProjectRoots.Build(_store.Projects, options);
+        var views = _layout.Rows.Select(r => new RootRowView(r, _layout, this)).ToList();
         RootList.ItemsSource = views;
+        HeaderScroller.Content = ProjectRootRow.Header(_layout, p => Select(p, p));
         EmptyHint.Visibility = _store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        RootRowView? selectedView = _selected is { } s ? views.FirstOrDefault(v => v.Row.Kind == RootRowKind.Node && v.Node?.Id == s.Node) : null;
-        RootList.SelectedItem = selectedView;
         _rebuilding = false;
 
         RootList.UpdateLayout();
-        var target = reveal is not null ? views.FirstOrDefault(v => v.Row.Kind == RootRowKind.Node && v.Node?.Id == reveal) : null;
         if (scrollToNow && views.Count > 0) RootList.ScrollIntoView(views[^1]);
-        else if (target is not null) RootList.ScrollIntoView(target);
+        else if (reveal is not null) Reveal(reveal);
         else scroller?.ScrollToVerticalOffset(offset);
+        if (reveal is null) scroller?.ScrollToHorizontalOffset(across);
 
         ShowDetails();
         ShowSummary();
+    }
+
+    /// <summary>Scrolls a node's box into view, down and across.</summary>
+    private void Reveal(string nodeId)
+    {
+        if (_layout.Find(nodeId) is not { } at || RootList.ItemsSource is not IList<RootRowView> views) return;
+        RootList.ScrollIntoView(views[at.Row]);
+        if (FindScroller() is not { } scroller) return;
+        var left = _layout.Lanes.Take(at.Lane).Sum(ProjectRootRow.LaneWidth);
+        var width = ProjectRootRow.LaneWidth(_layout.Lanes[at.Lane]);
+        var view = scroller.ViewportWidth - ProjectRootRow.DateWidth;
+        if (left < scroller.HorizontalOffset) scroller.ScrollToHorizontalOffset(left);
+        else if (left + width > scroller.HorizontalOffset + view) scroller.ScrollToHorizontalOffset(Math.Max(0, left + width - view));
+    }
+
+    private void RootList_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.HorizontalChange == 0 && e.ExtentWidthChange == 0) return;
+        ProjectRootRow.SetShift(RootList, e.HorizontalOffset);
+        HeaderScroller.ScrollToHorizontalOffset(e.HorizontalOffset);
     }
 
     private ScrollViewer? FindScroller()
@@ -99,7 +119,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var since = DateTimeOffset.Now.AddDays(-30);
         var recent = all.Count(n => n.Done is { } d && d >= since);
         SummaryText.Text = projects.Count == 0
-            ? "Each project is its own block. Tasks sit under it, sub-tasks under them, and each gets a tick when done. Oldest at the top, now at the bottom."
+            ? "Each project has its own column. Its tasks go down beneath it, on the day they started, sub-tasks under them. Oldest at the top, now at the bottom."
             : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · {open} open · {recent} done in the last 30 days";
     }
 
@@ -133,21 +153,50 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         return (project, found.Node, found.Parent);
     }
 
-    private void RootList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    public string? SelectedNode => _selected?.Node;
+
+    public void Select(PlanNode project, PlanNode node)
     {
-        if (_rebuilding) return;
-        if (RootList.SelectedItem is RootRowView { Node: { } node, Row.Project: { } project, Row.Kind: RootRowKind.Node })
-            _selected = (project.Id, node.Id);
-        else if (RootList.SelectedItem is RootRowView)
-        {
-            // The gap between projects is not something to select.
-            _rebuilding = true;
-            RootList.SelectedItem = e.RemovedItems.Count > 0 ? e.RemovedItems[0] : null;
-            _rebuilding = false;
-            return;
-        }
-        else _selected = null;
+        _selected = (project.Id, node.Id);
+        ShowSelection();
+        RootList.Focus();
+    }
+
+    public void Edit(PlanNode project, PlanNode node)
+    {
+        Select(project, node);
+        TitleBox.Focus();
+        TitleBox.SelectAll();
+    }
+
+    /// <summary>Marks the selected box in the rows on screen and fills the details panel, without building the rows again.</summary>
+    private void ShowSelection()
+    {
+        foreach (var row in FindAll<ProjectRootRow>(RootList)) row.ShowSelected(_selected?.Node);
         ShowDetails();
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T t) yield return t;
+            else foreach (var d in FindAll<T>(child)) yield return d;
+        }
+    }
+
+    /// <summary>The node before or after the selected one in its project's column.</summary>
+    private void Step(int by)
+    {
+        if (_selected is not { } s || _layout.Find(s.Node) is not { } at) return;
+        for (var r = at.Row + by; r >= 0 && r < _layout.Rows.Count; r += by)
+            if (_layout.Rows[r].Cells[at.Lane] is { Node: { } node } cell)
+            {
+                Select(cell.Project, node);
+                Reveal(node.Id);
+                return;
+            }
     }
 
     private void ShowDetails()
@@ -260,7 +309,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     public void AddUnder(PlanNode project, PlanNode node)
     {
         _selected = (project.Id, node.Id);
-        Rebuild();
+        ShowSelection();
         NewBox.Focus();
     }
 
@@ -317,8 +366,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void NewProject_Click(object sender, RoutedEventArgs e)
     {
         _selected = null;
-        RootList.SelectedItem = null;
-        ShowDetails();
+        ShowSelection();
         NewBox.Focus();
     }
 
@@ -469,24 +517,17 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         Rebuild();
     }
 
-    private void RootList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (Selected() is null || e.OriginalSource is DependencyObject d && FindParent<System.Windows.Controls.Primitives.ButtonBase>(d) is not null) return;
-        TitleBox.Focus();
-        TitleBox.SelectAll();
-    }
-
-    private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
-    {
-        while (d is not null and not T) d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
-        return d as T;
-    }
-
     private void RootList_KeyDown(object sender, KeyEventArgs e)
     {
         if (Selected() is not { } s) return;
         switch (e.Key)
         {
+            case Key.Up:
+                Step(-1);
+                break;
+            case Key.Down:
+                Step(1);
+                break;
             case Key.Space:
                 SetDone(s.Project, s.Node, !s.Node.IsDone);
                 break;
@@ -509,8 +550,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         }
         e.Handled = true;
         // Keep the keyboard on the list after a change rebuilt it.
-        if (e.Key is Key.Space or Key.Left or Key.Right && RootList.SelectedItem is { } item && RootList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
-            container.Focus();
+        if (e.Key is Key.Space or Key.Left or Key.Right) RootList.Focus();
     }
 
     private void CollapseAll_Click(object sender, RoutedEventArgs e)
