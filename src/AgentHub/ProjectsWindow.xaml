@@ -37,6 +37,30 @@
             </Setter>
         </Style>
 
+        <!-- Tick box inside a box: see-through dark, so it sits on gold, orange and red alike -->
+        <Style x:Key="BoxCheck" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="#40000000" BorderBrush="#80000000" BorderThickness="1" VerticalAlignment="Center">
+                            <Path x:Name="Tick" Data="M 3.5,8 L 6.5,11 L 12.5,4.5" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Visibility="Collapsed" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#8C4A3204" />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Small bare buttons inside a row (open/close, add under) -->
         <Style x:Key="RowTool" TargetType="Button">
             <Setter Property="Foreground" Value="#7E8CA6" />
@@ -140,6 +164,7 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <controls:WaitArrows x:Name="Arrows" Grid.Row="1" />
                     <StackPanel x:Name="EmptyHint" Grid.Row="1" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                         <TextBlock Text="No projects yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
@@ -173,11 +198,20 @@
                                      LostKeyboardFocus="StartedBox_LostKeyboardFocus" KeyDown="CommitOnEnter" />
 
                             <CheckBox x:Name="DoneCheck" Margin="0,12,0,4" Click="DoneCheck_Click" AutomationProperties.Name="Done">
-                                <TextBlock Text="Done" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                                <TextBlock Text="Done (complete)" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                             </CheckBox>
                             <TextBox x:Name="DoneBox" FontSize="12" Padding="7,5" FontFamily="Cascadia Mono, Consolas" AutomationProperties.Name="Done at"
-                                     ToolTip="When it was ticked off, as yyyy-MM-dd HH:mm"
+                                     ToolTip="When it was ticked off, as yyyy-MM-dd HH:mm. A task with sub-tasks takes the date its last one was done."
                                      LostKeyboardFocus="DoneBox_LostKeyboardFocus" KeyDown="CommitOnEnter" />
+
+                            <TextBlock Text="Waits on" Style="{StaticResource FieldLabel}" />
+                            <CheckBox x:Name="WaitingCheck" Margin="0,2,0,6" Click="WaitingCheck_Click" AutomationProperties.Name="Waiting on something else"
+                                      ToolTip="Dependent on something the tree does not name: a person, a supplier. Red until you clear it.">
+                                <TextBlock Text="Waiting on something else" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                            </CheckBox>
+                            <StackPanel x:Name="WaitsOnList" />
+                            <Button x:Name="LinkBtn" Click="Link_Click" Content="⇠ Waits on… (W)" HorizontalAlignment="Left" Padding="10,5" FontSize="11" Margin="0,4,0,0"
+                                    ToolTip="Then click the task it waits on. It stays red until that one is complete, with an arrow to it." />
 
                             <StackPanel x:Name="ProjectFields">
                                 <TextBlock Text="Folder" Style="{StaticResource FieldLabel}" />

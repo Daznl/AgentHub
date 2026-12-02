@@ -1,0 +1,118 @@
+using System.Windows;
+using System.Windows.Media;
+using AgentHub.Services.Projects;
+using Brush = System.Windows.Media.Brush;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
+
+namespace AgentHub.Controls;
+
+/// <summary>
+/// The arrows between waiting tasks, drawn over the Projects list: from the task that waits to the one it waits on, red
+/// while that one is unfinished, faint gold once it is done. A task inside a closed box draws from or to that box. The list
+/// is virtualised (only rows on screen exist), so the arrows are worked out from the layout and the scroll position, not
+/// from the boxes themselves; every box of a column ends at the same edge (<see cref="ProjectRootRow.BoxRight"/>), and
+/// arrows run in the gap right of it.
+/// </summary>
+public sealed class WaitArrows : FrameworkElement
+{
+    private static readonly Brush Halo = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xC0, 0x0A, 0x11, 0x1B)));
+
+    private RootLayout _layout = new([], []);
+    private double _left, _top, _width, _height;
+
+    public WaitArrows()
+    {
+        IsHitTestVisible = false;
+        ClipToBounds = true;
+    }
+
+    /// <summary>Draws again for <paramref name="layout"/> scrolled to (<paramref name="left"/>, <paramref name="top"/>) in a viewport of the given size.</summary>
+    public void Show(RootLayout layout, double left, double top, double width, double height)
+    {
+        _layout = layout;
+        (_left, _top, _width, _height) = (left, top, width, height);
+        InvalidateVisual();
+    }
+
+    /// <summary>One arrow's ends, in the list's content coordinates (before scrolling), or null when either end is hidden or both share a box.</summary>
+    public static (Point From, Point To, ArrowWay Way, bool Open)? Route(RootLayout layout, PlanNode from, PlanNode to)
+    {
+        if (layout.FindShown(from) is not { } a || layout.FindShown(to) is not { } b) return null;
+        if (a.Row == b.Row && a.Lane == b.Lane) return null;
+        double LaneX(int lane) => ProjectRootRow.DateWidth + layout.Lanes.Take(lane).Sum(ProjectRootRow.LaneWidth);
+        double Mid(int row) => row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2;
+        Point Left(int row, int lane, int depth) => new(LaneX(lane) + ProjectRootRow.BoxLeft(depth), Mid(row));
+        Point Right(int row, int lane) => new(LaneX(lane) + ProjectRootRow.BoxRight(layout.Lanes[lane]), Mid(row));
+        // Never back over either box: right end to left end across to a column on the right, left end to right end across
+        // to one on the left, and within a column right end to right end, round through the gap beside it.
+        return b.Lane > a.Lane ? (Right(a.Row, a.Lane), Left(b.Row, b.Lane, b.Cell.Depth), ArrowWay.Right, !to.IsDone)
+            : b.Lane < a.Lane ? (Left(a.Row, a.Lane, a.Cell.Depth), Right(b.Row, b.Lane), ArrowWay.Left, !to.IsDone)
+            : (Right(a.Row, a.Lane), Right(b.Row, b.Lane), ArrowWay.Round, !to.IsDone);
+    }
+
+    /// <summary>Which way an arrow goes: to a column on the right, to one on the left, or round within its own column.</summary>
+    public enum ArrowWay { Right, Left, Round }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (_layout.Rows.Count == 0) return;
+        // Keep clear of the date column on the left, which stays in view.
+        dc.PushClip(new RectangleGeometry(new Rect(ProjectRootRow.DateWidth, 0, Math.Max(0, _width - ProjectRootRow.DateWidth), Math.Max(0, _height))));
+        var shift = new Vector(-_left, -_top);
+        foreach (var (from, to) in _layout.States.Links())
+        {
+            if (from.IsDone || Route(_layout, from, to) is not { } r) continue;
+            var a = r.From + shift;
+            var b = r.To + shift;
+            // Skip arrows wholly above or below the viewport.
+            if (Math.Max(a.Y, b.Y) < -40 || Math.Min(a.Y, b.Y) > _height + 40) continue;
+            var reach = 22 + Math.Min(10, Math.Abs(b.Y - a.Y) / 40);
+            var c1 = new Point(r.Way == ArrowWay.Left ? a.X - reach : a.X + reach, a.Y);
+            var c2 = new Point(r.Way == ArrowWay.Right ? b.X - reach : b.X + reach, b.Y);
+            var curve = new StreamGeometry();
+            using (var g = curve.Open())
+            {
+                g.BeginFigure(a, false, false);
+                g.BezierTo(c1, c2, b, true, true);
+            }
+            curve.Freeze();
+            var brush = r.Open ? TaskPaint.ArrowOpen : TaskPaint.ArrowDone;
+            var pen = new Pen(brush, r.Open ? 2 : 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            if (!r.Open) pen.DashStyle = DashStyles.Dash;
+            pen.Freeze();
+            dc.PushOpacity(r.Open ? 1 : 0.55);
+            dc.DrawGeometry(null, new Pen(Halo, r.Open ? 5 : 4), curve);
+            dc.DrawGeometry(null, pen, curve);
+            dc.DrawEllipse(brush, null, a, 3, 3);
+            dc.DrawGeometry(brush, null, Head(c2, b));
+            dc.Pop();
+        }
+        dc.Pop();
+    }
+
+    /// <summary>An arrowhead at <paramref name="tip"/>, pointing along the curve's last stretch from <paramref name="towards"/>.</summary>
+    private static Geometry Head(Point towards, Point tip)
+    {
+        var d = tip - towards;
+        if (d.Length < 0.01) d = new Vector(-1, 0);
+        d.Normalize();
+        var n = new Vector(-d.Y, d.X);
+        var back = tip - d * 9;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(tip, true, true);
+            ctx.LineTo(back + n * 4.5, true, true);
+            ctx.LineTo(back - n * 4.5, true, true);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    private static Brush Frozen(Brush b)
+    {
+        b.Freeze();
+        return b;
+    }
+}

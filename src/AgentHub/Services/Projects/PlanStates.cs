@@ -1,0 +1,159 @@
+namespace AgentHub.Services.Projects;
+
+/// <summary>Where a project, task or sub-task stands; the colour its box is filled with.</summary>
+public enum TaskState
+{
+    /// <summary>Orange: can be worked on now.</summary>
+    Active,
+    /// <summary>Red: waits on another task, or on something the tree does not name.</summary>
+    Waiting,
+    /// <summary>Gold: done, and so is everything under it.</summary>
+    Complete,
+}
+
+/// <summary>
+/// The rules of done. A task with sub-tasks is never ticked by hand on its own: it is complete when all of them are,
+/// finished when the last one was. Ticking it ticks everything open under it; opening it again opens the sub-tasks that
+/// finished with it, so the earlier gold stays. Every change ends with <see cref="Derive"/>, which carries this up the tree.
+/// </summary>
+public static class PlanStates
+{
+    /// <summary>Ticks the node and everything open under it at <paramref name="at"/>; what was already done keeps its date.</summary>
+    public static void Finish(PlanNode node, DateTimeOffset at)
+    {
+        foreach (var n in node.SelfAndDescendants()) n.Done ??= at;
+    }
+
+    /// <summary>
+    /// Opens the node again, and down the tree the sub-tasks that finished at the same moment as it (the ones whose ticking
+    /// completed it). Sub-tasks done earlier stay done. <see cref="Derive"/> then opens its parents.
+    /// </summary>
+    public static void Reopen(PlanNode node)
+    {
+        if (node.Done is not { } when) return;
+        node.Done = null;
+        if (node.Children.Count == 0) return;
+        var last = node.Children.Where(c => c.Done == when).ToList();
+        // A hand-edited date can leave none at that moment: the one finished last made it complete.
+        if (last.Count == 0 && node.Children.All(c => c.IsDone)) last = [node.Children.MaxBy(c => c.Done)!];
+        foreach (var child in last) Reopen(child);
+    }
+
+    /// <summary>
+    /// Gives every node with sub-tasks its done date from them: the last one's when all are done, none otherwise. A new
+    /// sub-task under a complete task so opens it, and its parents above it. True when anything changed.
+    /// </summary>
+    public static bool Derive(PlanNode node)
+    {
+        if (node.Children.Count == 0) return false;
+        var changed = false;
+        foreach (var child in node.Children) changed |= Derive(child);
+        var done = node.Children.All(c => c.IsDone) ? node.Children.Max(c => c.Done) : null;
+        if (done == node.Done) return changed;
+        node.Done = done;
+        return true;
+    }
+
+    /// <summary>
+    /// Files from before task states could tick a task while its sub-tasks stayed open: ticking it meant they were done
+    /// too, so they take its date. Run on reading a file, before <see cref="Derive"/>.
+    /// </summary>
+    public static void Upgrade(PlanNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            if (node.Done is { } done) child.Done ??= done;
+            Upgrade(child);
+        }
+    }
+}
+
+/// <summary>
+/// The state of every node across all projects, worked out once per drawing. Complete when done; otherwise dependent when
+/// it waits by hand or on an unfinished node; otherwise a node without sub-tasks is active, and one with them is active
+/// when any open sub-task is, and dependent when every open one waits.
+/// </summary>
+public sealed class StateMap
+{
+    public static readonly StateMap Empty = new([]);
+
+    private readonly Dictionary<string, PlanNode> _nodes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PlanNode> _parents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PlanNode> _projects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaskState> _states = new(StringComparer.Ordinal);
+
+    public StateMap(IEnumerable<PlanNode> projects)
+    {
+        foreach (var project in projects)
+            foreach (var node in project.SelfAndDescendants())
+            {
+                _nodes.TryAdd(node.Id, node);
+                _projects.TryAdd(node.Id, project);
+                foreach (var child in node.Children) _parents.TryAdd(child.Id, node);
+            }
+    }
+
+    public PlanNode? Node(string id) => _nodes.GetValueOrDefault(id);
+    public PlanNode? Parent(PlanNode node) => _parents.GetValueOrDefault(node.Id);
+    public PlanNode? ProjectOf(PlanNode node) => _projects.GetValueOrDefault(node.Id);
+
+    public TaskState Of(PlanNode node)
+    {
+        if (_states.TryGetValue(node.Id, out var known)) return known;
+        TaskState state;
+        if (node.IsDone) state = TaskState.Complete;
+        else if (WaitsItself(node)) state = TaskState.Waiting;
+        else if (node.Children.Count == 0) state = TaskState.Active;
+        else
+        {
+            var open = node.Children.Select(Of).Where(s => s != TaskState.Complete).ToList();
+            state = open.Count > 0 && open.All(s => s == TaskState.Waiting) ? TaskState.Waiting : TaskState.Active;
+        }
+        _states[node.Id] = state;
+        return state;
+    }
+
+    /// <summary>Waits by hand, or on a node that is not finished yet. Links to deleted nodes are ignored.</summary>
+    public bool WaitsItself(PlanNode node) => !node.IsDone && (node.Waiting || Targets(node).Any(t => !t.IsDone));
+
+    /// <summary>The nodes this one waits on that still exist.</summary>
+    public IEnumerable<PlanNode> Targets(PlanNode node) =>
+        (node.WaitsOn ?? []).Distinct(StringComparer.Ordinal).Select(Node).OfType<PlanNode>();
+
+    /// <summary>Every link between two existing nodes, the waiting one first.</summary>
+    public IEnumerable<(PlanNode From, PlanNode To)> Links() =>
+        _nodes.Values.SelectMany(n => Targets(n).Select(t => (n, t)));
+
+    /// <summary>Why <paramref name="from"/> cannot wait on <paramref name="to"/>, or null when it can.</summary>
+    public string? CannotLink(PlanNode from, PlanNode to)
+    {
+        if (from.Id == to.Id) return "A task cannot wait on itself.";
+        if (from.WaitsOn?.Contains(to.Id) == true) return "It already waits on that.";
+        if (IsUnder(to, from)) return "It cannot wait on one of its own sub-tasks: it already needs them done.";
+        if (IsUnder(from, to)) return "It cannot wait on a task it is part of: that one needs it done first.";
+        if (Needs(to, from)) return "That task already waits on this one, so neither could ever finish.";
+        return null;
+    }
+
+    private bool IsUnder(PlanNode node, PlanNode ancestor)
+    {
+        for (var p = Parent(node); p is not null; p = Parent(p))
+            if (p.Id == ancestor.Id) return true;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="node"/> cannot finish before <paramref name="other"/>: through its sub-tasks and what they wait on.</summary>
+    private bool Needs(PlanNode node, PlanNode other)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var stack = new Stack<PlanNode>([node]);
+        while (stack.TryPop(out var n))
+        {
+            if (!seen.Add(n.Id)) continue;
+            if (n.Id == other.Id) return true;
+            foreach (var c in n.Children) stack.Push(c);
+            foreach (var t in Targets(n)) stack.Push(t);
+        }
+        return false;
+    }
+}

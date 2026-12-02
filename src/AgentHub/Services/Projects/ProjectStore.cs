@@ -104,6 +104,8 @@ public sealed class ProjectStore
             _projects[projectId] = known = fresh;
         }
         change(known.Project);
+        // A tick, a new sub-task or a deletion carries up the tree: parents take their state from their children.
+        PlanStates.Derive(known.Project);
         Write(known.Project);
         return known.Project;
     }
@@ -146,6 +148,8 @@ public sealed class ProjectStore
             // The file name is the id: a copied file whose id was not changed must not shadow the original.
             project.Id = Path.GetFileNameWithoutExtension(path);
             Normalise(project);
+            PlanStates.Upgrade(project);
+            PlanStates.Derive(project);
             return (project, Hash(bytes));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

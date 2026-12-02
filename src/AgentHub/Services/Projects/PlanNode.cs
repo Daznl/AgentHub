@@ -35,6 +35,14 @@ public sealed class PlanNode
     [JsonPropertyName("skippedSessions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, long>? SkippedSessions { get; set; }
 
+    /// <summary>Waiting on something the tree does not name (a person, a supplier): dependent until cleared by hand.</summary>
+    [JsonPropertyName("waiting"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Waiting { get; set; }
+
+    /// <summary>The ids of the nodes, in any project, this one waits on: dependent while any of them is unfinished.</summary>
+    [JsonPropertyName("waitsOn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? WaitsOn { get; set; }
+
     [JsonPropertyName("children")] public List<PlanNode> Children { get; set; } = [];
 
     [JsonIgnore] public bool IsDone => Done is not null;

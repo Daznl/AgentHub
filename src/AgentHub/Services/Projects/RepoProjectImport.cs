@@ -110,7 +110,8 @@ public static class RepoProjectImport
                        ?? task.AddChild(step.Title, start);
             if (step.Done && !running && node.Done is null) node.Done = end;
         }
-        if (summary.Finished && !running && task.Done is null) task.Done = end;
+        // A finished session finished its steps too: a task is complete only with all its sub-tasks.
+        if (summary.Finished && !running && task.Done is null) PlanStates.Finish(task, end);
     }
 
     /// <summary>Adds the tasks of the repository's to-do file that are not in the project yet.</summary>
