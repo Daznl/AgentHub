@@ -60,7 +60,7 @@ public sealed class ProjectRootRow : Border
     public const double LaneGap = 30;
     /// <summary>A box's height inside its row.</summary>
     public const double BoxHeight = 28;
-    /// <summary>What a dragged box carries: "project id|node id".</summary>
+    /// <summary>What a dragged box carries: "project id|node id|where in the box it was picked up (x)".</summary>
     public const string DragFormat = "AgentHub.PlanNode";
 
     private static readonly Brush Muted = Freeze("#7E8CA6"), Dim = Freeze("#5F6F89");
@@ -267,7 +267,7 @@ public sealed class ProjectRootRow : Border
             e.Handled = true;
         };
         box.MouseLeftButtonUp += (_, _) => pressed = null;
-        // Drag a task up or down its column to move it on the time line. A project's start sets its column, so it stays put.
+        // Drag a task up or down to move it on the time line, sideways to change its level or project. A project stays put.
         if (cell.Depth > 0)
             box.MouseMove += (_, e) =>
             {
@@ -275,7 +275,7 @@ public sealed class ProjectRootRow : Border
                 var at = e.GetPosition(box);
                 if (Math.Abs(at.Y - from.Y) < SystemParameters.MinimumVerticalDragDistance && Math.Abs(at.X - from.X) < SystemParameters.MinimumHorizontalDragDistance) return;
                 pressed = null;
-                DragDrop.DoDragDrop(box, new DataObject(DragFormat, $"{project.Id}|{node.Id}"), DragDropEffects.Move);
+                DragDrop.DoDragDrop(box, new DataObject(DragFormat, $"{project.Id}|{node.Id}|{from.X.ToString(CultureInfo.InvariantCulture)}"), DragDropEffects.Move);
             };
         _boxes.Add((node.Id, box, cell));
         return box;

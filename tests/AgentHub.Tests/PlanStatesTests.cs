@@ -311,6 +311,52 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Dragging_sideways_picks_the_level_like_an_outline()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        var a1 = a.AddChild("A1", At(1, 3));
+        var b = p.AddChild("B", At(1, 5));
+        var c = p.AddChild("C", At(1, 6));
+        var layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        int Row(PlanNode n) => layout.Find(n.Id)!.Value.Row;
+
+        // C dragged up onto B's row: lands before B, after A1. Level 3 = under A1, 2 = under A, 1 = a task of the project.
+        Assert.Equal(a1, PlanDrops.Plan(layout, c, Row(c), Row(b), 0, 3)!.Parent);
+        Assert.Equal(a, PlanDrops.Plan(layout, c, Row(c), Row(b), 0, 2)!.Parent);
+        Assert.Equal(p, PlanDrops.Plan(layout, c, Row(c), Row(b), 0, 1)!.Parent);
+        // Too far right is a sub-task of the box above; too far left is still a task of the project.
+        Assert.Equal(a1, PlanDrops.Plan(layout, c, Row(c), Row(b), 0, 9)!.Parent);
+        Assert.Equal(p, PlanDrops.Plan(layout, c, Row(c), Row(b), 0, -3)!.Parent);
+
+        // Dragged right on its own row: C goes inside B, keeping its start.
+        var inside = PlanDrops.Plan(layout, c, Row(c), Row(c), 0, 2)!;
+        Assert.Equal(b, inside.Parent);
+        Assert.Equal(c.Created, inside.Start);
+
+        // A never goes inside itself: dragged down onto A1's row it can only follow A1 as a task of the project.
+        Assert.Equal(p, PlanDrops.Plan(layout, a, Row(a), Row(a1), 0, 3)!.Parent);
+    }
+
+    [Fact]
+    public void Dragging_into_another_column_moves_the_task_to_that_project_and_never_before_it_starts()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var q = new PlanNode { Title = "Q", Created = At(1, 10) };
+        var qa = q.AddChild("QA", At(1, 11));
+        var layout = ProjectRoots.Build([p, q], new RootOptions(new HashSet<string>()));
+        int Row(PlanNode n) => layout.Find(n.Id)!.Value.Row;
+
+        var plan = PlanDrops.Plan(layout, task, Row(task), Row(qa), 1, 2)!;
+        Assert.Equal(q, plan.Project);
+        Assert.Equal(qa, plan.Parent);
+        Assert.True(plan.Start >= qa.Created);
+        // Above where Q starts there is nothing of Q to land after.
+        Assert.Null(PlanDrops.Plan(layout, task, Row(task), Row(task), 1, 1));
+    }
+
+    [Fact]
     public void A_link_to_a_deleted_task_is_ignored()
     {
         var p = Project("P");
