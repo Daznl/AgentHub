@@ -37,30 +37,6 @@
             </Setter>
         </Style>
 
-        <!-- Tick box inside a box: see-through dark, so it sits on gold, orange and red alike -->
-        <Style x:Key="BoxCheck" TargetType="CheckBox">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="#40000000" BorderBrush="#80000000" BorderThickness="1" VerticalAlignment="Center">
-                            <Path x:Name="Tick" Data="M 3.5,8 L 6.5,11 L 12.5,4.5" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round" Visibility="Collapsed" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#8C4A3204" />
-                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- Small bare buttons inside a row (open/close, add under) -->
         <Style x:Key="RowTool" TargetType="Button">
             <Setter Property="Foreground" Value="#7E8CA6" />
