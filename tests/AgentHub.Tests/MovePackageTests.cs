@@ -41,6 +41,7 @@ public class MovePackageTests : IDisposable
             PaneOrchestratorsDir = Path.Combine(data, "pane-orchestrators"),
             TimelineDir = Path.Combine(data, "timeline"),
             StoryDir = Path.Combine(data, "story"),
+            ProjectsDir = Path.Combine(data, "projects"),
         };
     }
 
@@ -141,7 +142,7 @@ public class MovePackageTests : IDisposable
     }
 
     [Fact]
-    public async Task Export_PacksOnlyArchivedSessionsTheLiveFolderNoLongerCovers()
+    public void Export_PacksOnlyArchivedSessionsTheLiveFolderNoLongerCovers()
     {
         var from = Computer("old pc", "old");
         var project = "C--Work-Repo";

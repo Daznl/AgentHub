@@ -124,6 +124,20 @@ Then [install it as a taskbar app](#install-as-a-taskbar-app) so it runs from a 
   - A report (`import-report.md`) lists everything.
 - `AgentHub.exe --move <package.zip>` opens the unpack side with that package.
 
+### Projects
+
+**🌳 Projects** in the main header is every project's to-do list in one window, drawn as roots on a time line.
+
+- **A project is a root.** Tasks branch off it when you add them, sub-tasks branch off tasks, and so on with no limit. Each root gets a tick on the row where it was done and stops there, unless something under it is still open: then it carries on faintly to feed it. Open work runs down to the **Now** row at the bottom.
+- **Dates run down the left**, oldest at the top, with a heading for each month. A row is either a project or task starting (the row you work with) or a ✓ row where one was ticked off, with how long it took. Scroll up to see what you did a year back.
+- **Each project has its own colour**, the Timeline's branch colours in the order the projects were started. A task row names its project, and a sub-task row its parent too.
+- **▾ / ▸** closes or opens a row: what is under it hides, and the row counts it ("+5 hidden · 3 done"). The shape of the roots stays. **⊟ Close all** leaves one row per project. Closed rows are remembered.
+- **Tick a box** to mark it done now; untick to open it again. **＋** on a row, or selecting it, makes the box at the bottom add under it (Enter adds, and adds again); with nothing selected (**➕ New project**) the box starts a new project.
+- **The panel on the right** changes the selected row: name, notes, start and done dates (type `yyyy-MM-dd HH:mm`, so old work can be entered with its real dates), and for a project its folder, **Import TODO.md** (the folder's to-do file, indented tasks as sub-tasks; a second import adds only new ones) and **Archived**. **Show** picks active projects, all of them (archived too) or one.
+- Keys on the list: Space ticks, Delete deletes (asks first), ← / → close and open, Enter goes to the add box, F2 or a double-click renames.
+- Saved as you go: one file per project, `C:\data\agenthub\projects\<id>.json` (`AGENTHUB_PROJECTS_DIR` moves it). A file changed elsewhere (another AgentHub, a hand edit) is read again before a change, so neither is lost. Deleting a project moves its file to `deleted\`. The move package carries the folder.
+- The ✅ **To do** windows (a folder's `TODO.md`, which Claude Code reads) stay as they were; a project only imports from them.
+
 ### Project timeline
 
 - **🌳** in a pane header opens the timeline of that pane's repository: the story of the project from its first commit or session to now, one window per repository, beside the Cockpit. The scope is the whole Git repository including every worktree (`git worktree list`), so sessions that ran in a worktree beside the main folder are included; outside Git it is the one folder.

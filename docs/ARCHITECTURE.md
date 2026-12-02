@@ -140,6 +140,18 @@ A one-sentence-per-message account of what the owner did, per repository, beside
 
 Tests: `StoryWriterTests` (which messages count, the short-message reply rule, the request's bound with huge pastes, story-so-far choice, reply mapping, remote spellings) and `StoryServiceTests` (worktrees share a story; two sessions in parallel write their own lines, with their own continuity; restart without duplicates; a new session gets the repository's story; a failed call loses and doubles nothing; orchestrator and housekeeping messages left out; sessions begun earlier followed from their end; one writer at a time). Live, opt-in: `Live_haiku_writes_one_plain_sentence_per_message` (`AGENTHUB_LIVE_REVIEW=1`) and `Live_the_story_keeper_writes_up_this_computers_live_sessions` (`AGENTHUB_LIVE_STORY=1`, writes to `C:\data\agenthub\tests\story-real`).
 
+## Projects (`Services/Projects`, `ProjectsWindow`)
+
+The owner's projects and their tasks, kept by AgentHub (not in the repositories) and drawn as roots on a time line.
+
+- **`PlanNode`** is a project, task or sub-task: id, title, notes, `created`, `done`, children; a project also has `folder` and `archived`. One tree per project.
+- **`ProjectStore`** keeps one indented JSON file per project, `C:\data\agenthub\projects\<id>.json` (`AGENTHUB_PROJECTS_DIR`). It remembers each file's SHA-256; `Change(id, action)` reads the file again first when the hash differs, applies the action, and writes through a temporary file and `SharedFile.Replace`. `Refresh` (on window activation) reads only changed files and drops removed ones. `Delete` moves the file to `deleted\<id>-<time>.json`. The file name is the id, so a copied file never shadows the original. Closed rows are kept in `view\collapsed.json`, out of the project file.
+- **`ProjectRoots.Build`** turns the projects into rows: a start row per shown node at its `created` (clamped to its parent's), an end row at its `done`, a month row when the month changes, a Now row last. Ties: starts before ends, parents before children. A root's line runs to its own tick or to the latest end of anything under it, shown or hidden (open = Now), so closing a row hides rows but keeps the shape. Lanes like a Git graph: a root takes the lowest free lane right of its parent's when it starts and frees it after its last row. Each row lists the lines through it (`RootLine`: lane, project colour, depth, from top, to bottom, fork from the parent's lane, marker, faint after the tick).
+- **`RootGutter`** draws one row's lines, forks (a curve out of the parent's lane into the node) and markers (project ring, task dot, done disc with tick, cap, open arrow). **`ProjectRootRow`** builds a row from a `RootRowView` (date and time column, gutter, content) and calls back the window through `IProjectRowHost`; the list is a virtualising `ListBox`, so a long history stays quick.
+- **`TodoImport`** brings a folder's `TODO.md` tasks into a project by indent, skipping titles already under the same parent.
+
+Tests: `ProjectRootsTests` (store round trip, a change on top of another's change, refresh, delete moves aside, unreadable file named; row order, lane reuse, a ticked root kept alive by a later sub-task, closing keeps the shape, dates before the parent, archived and colours, import and re-import; rows drawn off screen in each project's colour). `The_window_renders_off_screen` draws the whole window to `projects-window.png`; it creates the process's WPF `Application`, so it runs only alone with `AGENTHUB_RENDER_WINDOW=1` and `AGENTHUB_RENDER_DIR`.
+
 ## Planned v0.2 session model
 
 A session will be a durable record:
