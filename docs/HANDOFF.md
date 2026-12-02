@@ -28,6 +28,8 @@ Rewritten 2026-12-02 at the end of the session. Everything is on `main` (pull re
 
 **Checked:** 527 tests passed, 11 skipped, 0 warnings. Window rendered off screen (`AGENTHUB_RENDER_WINDOW=1`, `AGENTHUB_RENDER_DIR`): `C:\data\agenthub\renders\states\projects-window.png`.
 
+**Parent colours (2026-12-02, branch `fix/parent-blue-project-orange`):** owner asked that an active task with sub-tasks be **blue** and the project box at the top **orange**. Paint only (`TaskPaint.Fill`/`Ink` take `isProject`, `hasChildren`); `TaskState` unchanged, so the States filter and "active" wording stay. Decided without asking: every active parent is blue (also grandparents, whose children are blue, not green); the project is orange only while active (gold, red, purple still win); the States filter icon stays green. Render: `C:\data\agenthub\renders\parent-colours\projects-window.png`. Not yet installed on the taskbar.
+
 **Open offers, none accepted yet:** month markers down the left when zoomed out (dates are too small to read at low zoom); point projects at their new folders or clear the old links; **All projects** ignoring the States filter; wrapping a task (drop one on another to make it the parent). Later: the hook into the Timeline tree.
 
 ## Side piece, 2026-12-02: Projects window
