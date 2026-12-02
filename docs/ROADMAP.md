@@ -97,7 +97,7 @@
 - [x] ⬇ Repositories: a project per registered repository, a task per coding session (summarised by Claude Code from the owner's messages), and its `TODO.md`; nothing from GitHub
 - [x] Tasks as boxes on the tree
 - [x] Each project its own column on one shared time line, its tasks going down beneath it as an outline (each task directly above its sub-tasks), so nothing crosses
-- [x] Task states: boxes filled metallic green (active), red (dependent) or gold (complete); parents from their sub-tasks; waits on other tasks drawn as arrows
+- [x] Task states: boxes filled metallic green (active), red (dependent), blue (on hold) or gold (complete); parents from their sub-tasks; waits on other tasks drawn as arrows
 - [ ] Hook the projects into the Timeline tree and the 3D world (a project's folder ties it to a repository)
 - [ ] Link a task to the sessions and commits that did it
 

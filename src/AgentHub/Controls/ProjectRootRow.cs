@@ -31,6 +31,8 @@ public interface IProjectRowHost
     void StartLink(PlanNode project, PlanNode node);
     /// <summary>Waiting on something the tree does not name, on or off.</summary>
     void SetWaiting(PlanNode project, PlanNode node, bool waiting);
+    /// <summary>Postponed: on hold, with everything open under it, on or off.</summary>
+    void SetOnHold(PlanNode project, PlanNode node, bool onHold);
     /// <summary>Stops it waiting: its links and the hand-set wait go.</summary>
     void ClearWaits(PlanNode project, PlanNode node);
 }
@@ -197,7 +199,8 @@ public sealed class ProjectRootRow : Border
         if (cell.Depth == 0 && node.Archived) Right(Badge("archived", null, ink));
         var waitsOn = states.Targets(node).ToList();
         var holding = waitsOn.Count(t => !t.IsDone);
-        if (!node.IsDone && (node.Waiting || holding > 0))
+        if (!node.IsDone && node.OnHold) Right(Badge("on hold", "Postponed: on hold with everything open under it. H or right-click takes it off hold.", ink));
+        else if (!node.IsDone && (node.Waiting || holding > 0))
             Right(Badge(node.Waiting ? "waiting" : $"waits on {holding}", WaitText(node, waitsOn), ink));
         if (node.Done is { } done)
             Right(new TextBlock
@@ -258,6 +261,9 @@ public sealed class ProjectRootRow : Border
         var waiting = new MenuItem { Header = "Waiting on something else", IsCheckable = true, IsChecked = node.Waiting, ToolTip = "Dependent on something the tree does not name: a person, a supplier" };
         waiting.Click += (_, _) => host.SetWaiting(project, node, waiting.IsChecked);
         menu.Items.Add(waiting);
+        var hold = new MenuItem { Header = "On hold (H)", IsCheckable = true, IsChecked = node.OnHold, ToolTip = "Postponed: blue, with everything open under it, until taken off hold" };
+        hold.Click += (_, _) => host.SetOnHold(project, node, hold.IsChecked);
+        menu.Items.Add(hold);
         if (node.Waiting || waitsOn.Count > 0)
         {
             var clear = new MenuItem { Header = "Stop waiting" };
@@ -307,7 +313,7 @@ public sealed class ProjectRootRow : Border
             title.Children.Add(name);
             var counts = new TextBlock
             {
-                Text = $"{under.Count(s => s == TaskState.Active)} active · {under.Count(s => s == TaskState.Waiting)} dependent · {under.Count(s => s == TaskState.Complete)} complete{(p.Archived ? " · archived" : "")}",
+                Text = $"{under.Count(s => s == TaskState.Active)} active · {under.Count(s => s == TaskState.Waiting)} dependent · {under.Count(s => s == TaskState.OnHold)} on hold · {under.Count(s => s == TaskState.Complete)} complete{(p.Archived ? " · archived" : "")}",
                 FontSize = 10, Foreground = Muted, Margin = new Thickness(19, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis,
             };
             var cell = new Border

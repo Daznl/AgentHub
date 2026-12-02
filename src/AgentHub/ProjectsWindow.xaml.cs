@@ -132,7 +132,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         SummaryText.Text = projects.Count == 0
             ? "Each project has its own column. Its tasks go down beneath it, on the day they started, sub-tasks under them. Oldest at the top, now at the bottom."
             : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · "
-              + $"{states.Count(s => s == TaskState.Active)} tasks active · {states.Count(s => s == TaskState.Waiting)} dependent · {recent} done in the last 30 days";
+              + $"{states.Count(s => s == TaskState.Active)} tasks active · {states.Count(s => s == TaskState.Waiting)} dependent · {states.Count(s => s == TaskState.OnHold)} on hold · {recent} done in the last 30 days";
     }
 
     private void FillShowCombo()
@@ -368,6 +368,19 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         Rebuild();
     }
 
+    public void SetOnHold(PlanNode project, PlanNode node, bool onHold)
+    {
+        if (node.IsDone && onHold) { StatusText.Text = "A complete task cannot go on hold: untick it first."; return; }
+        ChangeNode(project.Id, node.Id, (_, n, _) => n.OnHold = onHold,
+            onHold ? $"“{Short(node.Title, 50)}” is on hold, with everything open under it. H takes it off hold." : $"“{Short(node.Title, 50)}” is off hold.");
+        Rebuild();
+    }
+
+    private void HoldCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected() is { } s) SetOnHold(s.Project, s.Node, HoldCheck.IsChecked == true);
+    }
+
     public void ClearWaits(PlanNode project, PlanNode node)
     {
         ChangeNode(project.Id, node.Id, (_, n, _) => { n.Waiting = false; n.WaitsOn = null; }, $"“{Short(node.Title, 50)}” no longer waits.");
@@ -388,6 +401,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void ShowWaits(PlanNode project, PlanNode node)
     {
         WaitingCheck.IsChecked = node.Waiting;
+        HoldCheck.IsChecked = node.OnHold;
+        HoldCheck.IsEnabled = !node.IsDone;
         WaitsOnList.Children.Clear();
         foreach (var target in _layout.States.Targets(node))
         {
@@ -647,6 +662,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (Selected() is not { } s) return;
         switch (e.Key)
         {
+            case Key.H:
+                SetOnHold(s.Project, s.Node, !s.Node.OnHold);
+                break;
             case Key.W:
                 StartLink(s.Project, s.Node);
                 break;

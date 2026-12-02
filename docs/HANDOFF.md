@@ -6,7 +6,9 @@ Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is,
 
 ## Side piece, 2026-12-02 (later): task states
 
-Branch `feature/task-states`, pull request to `main`. Not on the taskbar install yet (`C:\Apps\AgentHub` still runs `34428b2`).
+Merged (pull requests 40, 41 and the on-hold one) and installed on the taskbar (`C:\Apps\AgentHub`). Projects backed up before the first install: `C:\data\agenthub\projects-backup-20261202-states`.
+
+**Follow-ups the same day:** active is metallic green, not orange (owner's ask). A fourth state, blue **on hold** (postponed): set by hand (H, right-click, panel), covers everything open under it; a parent is active if any open child is, else dependent if any waits, else on hold (decided without asking).
 
 **What the owner asked for, confirmed point by point:** each box filled with its state inside its project-coloured edge, slightly metallic: red dependent, orange active, gold complete (gold shiniest: "scroll up through the year and see a sea of gold", scroll to the bottom for what is to do and what waits). Leaves are set by hand; a parent's state comes from its children at every level. Parent orange while any open child can move, red only when all open ones wait. A gold task can turn active again (a new sub-task, or unticking one), and that carries up the chain; the owner may instead start a new task to keep old work gold. Red clears by itself once the awaited task is gold. A task may wait on something unnamed. Links may cross projects. Ticking a parent ticks all under it. No strike-through. W or right-click › Waits on…, then click the target. Arrows to closed boxes go to the nearest shown box.
 
