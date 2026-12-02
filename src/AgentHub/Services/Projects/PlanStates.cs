@@ -105,7 +105,7 @@ public sealed class StateMap
         TaskState state;
         if (node.IsDone) state = TaskState.Complete;
         else if (Held(node)) state = TaskState.OnHold;
-        else if (WaitsItself(node)) state = TaskState.Waiting;
+        else if (Blocked(node)) state = TaskState.Waiting;
         else if (node.Children.Count == 0) state = TaskState.Active;
         else
         {
@@ -124,6 +124,14 @@ public sealed class StateMap
     {
         for (PlanNode? n = node; n is not null; n = Parent(n))
             if (n.OnHold) return true;
+        return false;
+    }
+
+    /// <summary>Waits itself, or sits under a task that does: its sub-tasks cannot start either (they get no arrows of their own).</summary>
+    public bool Blocked(PlanNode node)
+    {
+        for (PlanNode? n = node; n is not null; n = Parent(n))
+            if (WaitsItself(n)) return true;
         return false;
     }
 

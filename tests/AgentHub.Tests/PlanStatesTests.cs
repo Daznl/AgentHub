@@ -132,6 +132,29 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Sub_tasks_of_a_waiting_task_are_dependent_too_but_get_no_arrows()
+    {
+        var p = Project("P");
+        var blocker = p.AddChild("Blocker", At(1, 2));
+        var task = p.AddChild("Task", At(1, 3));
+        var step = task.AddChild("Step", At(1, 3));
+        var deeper = step.AddChild("Deeper", At(1, 3));
+        task.WaitsOn = [blocker.Id];
+
+        var states = new StateMap([p]);
+        Assert.Equal(TaskState.Waiting, states.Of(task));
+        Assert.Equal(TaskState.Waiting, states.Of(step));
+        Assert.Equal(TaskState.Waiting, states.Of(deeper));
+        Assert.False(states.WaitsItself(step));
+        Assert.Single(states.Links());
+
+        blocker.Done = At(2, 1);
+        states = new StateMap([p]);
+        Assert.Equal(TaskState.Active, states.Of(deeper));
+        Assert.Equal(TaskState.Active, states.Of(task));
+    }
+
+    [Fact]
     public void A_parent_is_active_while_any_open_child_can_move_and_dependent_when_all_of_them_wait()
     {
         var p = Project("P");
