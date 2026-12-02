@@ -55,7 +55,8 @@ public sealed class RootRow
 /// <summary>A project's column: its colour and how many tree columns it needs (its deepest shown level + 1).</summary>
 public sealed record ProjectLane(PlanNode Project, int ColourIndex, int Columns);
 
-public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArchived = false, string? OnlyProject = null);
+/// <param name="HiddenStates">Projects in these states are left out (not when one project is picked with <paramref name="OnlyProject"/>).</param>
+public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArchived = false, string? OnlyProject = null, IReadOnlySet<TaskState>? HiddenStates = null);
 
 public sealed record RootLayout(IReadOnlyList<RootRow> Rows, IReadOnlyList<ProjectLane> Lanes)
 {
@@ -113,6 +114,7 @@ public static class ProjectRoots
             var c = colour++;
             if (project.Archived && !options.IncludeArchived) continue;
             if (options.OnlyProject is { } only && project.Id != only) continue;
+            if (options.OnlyProject is null && options.HiddenStates?.Contains(states.Of(project)) == true) continue;
             var cells = new List<RootCell>();
             Visit(project, project, null, [], c, options.Collapsed, states, cells);
             // The outline's order wins over the dates: a node never sits above the one before it in its column.

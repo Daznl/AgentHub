@@ -535,6 +535,18 @@ public class ProjectRootsTests : IDisposable
             window.Select(raptor, raptor.SelfAndDescendants().First(n => n.Title == "Load to Snowflake"));
             if (FindChild<ScrollViewer>(list) is { } scroller) scroller.ScrollToEnd();
         }, save: "projects-window.png");
+
+        // Zoomed out to half, as kept in view\view.json.
+        Directory.CreateDirectory(Path.Combine(_root, "view"));
+        File.WriteAllText(Path.Combine(_root, "view", "view.json"), "{\"Zoom\":0.5,\"HiddenStates\":[]}");
+        var zoomed = new ProjectsWindow(store);
+        var zoomedContent = (FrameworkElement)zoomed.Content;
+        var zoomedResources = zoomed.Resources;
+        zoomed.Resources = new ResourceDictionary();
+        zoomed.Content = null;
+        var zoomedFrame = new Border { Background = (Brush)app.Resources["WindowBackgroundBrush"], Child = zoomedContent, Width = 1320, Height = 820 };
+        zoomedFrame.Resources.MergedDictionaries.Add(zoomedResources);
+        Render(zoomedFrame, null, save: "projects-window-zoomed.png");
     });
 
     private sealed class StubHost : IProjectRowHost

@@ -19,7 +19,7 @@ public sealed class WaitArrows : FrameworkElement
     private static readonly Brush Halo = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xC0, 0x0A, 0x11, 0x1B)));
 
     private RootLayout _layout = new([], []);
-    private double _left, _top, _width, _height;
+    private double _left, _top, _width, _height, _zoom = 1;
 
     public WaitArrows()
     {
@@ -27,11 +27,11 @@ public sealed class WaitArrows : FrameworkElement
         ClipToBounds = true;
     }
 
-    /// <summary>Draws again for <paramref name="layout"/> scrolled to (<paramref name="left"/>, <paramref name="top"/>) in a viewport of the given size.</summary>
-    public void Show(RootLayout layout, double left, double top, double width, double height)
+    /// <summary>Draws again for <paramref name="layout"/> at <paramref name="zoom"/>, scrolled to (<paramref name="left"/>, <paramref name="top"/>) in a viewport of the given size (all in zoomed pixels).</summary>
+    public void Show(RootLayout layout, double left, double top, double width, double height, double zoom = 1)
     {
         _layout = layout;
-        (_left, _top, _width, _height) = (left, top, width, height);
+        (_left, _top, _width, _height, _zoom) = (left, top, width, height, zoom);
         InvalidateVisual();
     }
 
@@ -60,16 +60,17 @@ public sealed class WaitArrows : FrameworkElement
     {
         if (_layout.Rows.Count == 0) return;
         // Keep clear of the date column on the left, which stays in view.
-        dc.PushClip(new RectangleGeometry(new Rect(ProjectRootRow.DateWidth, 0, Math.Max(0, _width - ProjectRootRow.DateWidth), Math.Max(0, _height))));
+        var dates = ProjectRootRow.DateWidth * _zoom;
+        dc.PushClip(new RectangleGeometry(new Rect(dates, 0, Math.Max(0, _width - dates), Math.Max(0, _height))));
         var shift = new Vector(-_left, -_top);
         foreach (var (from, to) in _layout.States.Links())
         {
             if (Route(_layout, from, to) is not { } r) continue;
-            var a = r.From + shift;
-            var b = r.To + shift;
+            var a = new Point(r.From.X * _zoom, r.From.Y * _zoom) + shift;
+            var b = new Point(r.To.X * _zoom, r.To.Y * _zoom) + shift;
             // Skip arrows wholly above or below the viewport.
             if (Math.Max(a.Y, b.Y) < -40 || Math.Min(a.Y, b.Y) > _height + 40) continue;
-            var reach = 22 + Math.Min(10, Math.Abs(b.Y - a.Y) / 40);
+            var reach = (22 + Math.Min(10, Math.Abs(b.Y - a.Y) / 40)) * Math.Max(0.4, _zoom);
             var c1 = new Point(r.Way == ArrowWay.Left ? a.X - reach : a.X + reach, a.Y);
             var c2 = new Point(r.Way == ArrowWay.Right ? b.X - reach : b.X + reach, b.Y);
             var curve = new StreamGeometry();
@@ -85,27 +86,27 @@ public sealed class WaitArrows : FrameworkElement
             dc.PushOpacity(r.Open ? 1 : 0.85);
             dc.DrawGeometry(null, new Pen(Halo, 5), curve);
             dc.DrawGeometry(null, pen, curve);
-            dc.DrawEllipse(brush, null, a, 3, 3);
-            dc.DrawGeometry(brush, null, Head(c2, b));
+            dc.DrawEllipse(brush, null, a, 3 * Math.Max(0.5, _zoom), 3 * Math.Max(0.5, _zoom));
+            dc.DrawGeometry(brush, null, Head(c2, b, Math.Max(0.8, _zoom)));
             dc.Pop();
         }
         dc.Pop();
     }
 
     /// <summary>An arrowhead at <paramref name="tip"/>, pointing along the curve's last stretch from <paramref name="towards"/>.</summary>
-    private static Geometry Head(Point towards, Point tip)
+    private static Geometry Head(Point towards, Point tip, double scale)
     {
         var d = tip - towards;
         if (d.Length < 0.01) d = new Vector(-1, 0);
         d.Normalize();
         var n = new Vector(-d.Y, d.X);
-        var back = tip - d * 9;
+        var back = tip - d * 9 * scale;
         var g = new StreamGeometry();
         using (var ctx = g.Open())
         {
             ctx.BeginFigure(tip, true, true);
-            ctx.LineTo(back + n * 4.5, true, true);
-            ctx.LineTo(back - n * 4.5, true, true);
+            ctx.LineTo(back + n * 4.5 * scale, true, true);
+            ctx.LineTo(back - n * 4.5 * scale, true, true);
         }
         g.Freeze();
         return g;

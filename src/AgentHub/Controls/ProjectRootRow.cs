@@ -64,7 +64,15 @@ public sealed class ProjectRootRow : Border
     /// <summary>How far the columns are scrolled sideways; the date column moves back by as much so it stays in view. Inherited from the list.</summary>
     public static readonly DependencyProperty ShiftProperty = DependencyProperty.RegisterAttached(
         "Shift", typeof(double), typeof(ProjectRootRow),
-        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.Inherits, (d, e) => { if (d is ProjectRootRow row) row._dateShift.X = (double)e.NewValue; }));
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.Inherits, (d, _) => { if (d is ProjectRootRow row) row.Place(); }));
+
+    /// <summary>How big the rows are drawn: 1 is full size, less zooms out so more of the year fits. Inherited from the list.</summary>
+    public static readonly DependencyProperty ZoomProperty = DependencyProperty.RegisterAttached(
+        "Zoom", typeof(double), typeof(ProjectRootRow),
+        new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.Inherits, (d, _) => { if (d is ProjectRootRow row) row.Place(); }));
+
+    public static void SetZoom(DependencyObject d, double value) => d.SetValue(ZoomProperty, value);
+    public static double GetZoom(DependencyObject d) => (double)d.GetValue(ZoomProperty);
 
     public static void SetShift(DependencyObject d, double value) => d.SetValue(ShiftProperty, value);
     public static double GetShift(DependencyObject d) => (double)d.GetValue(ShiftProperty);
@@ -76,11 +84,21 @@ public sealed class ProjectRootRow : Border
     public static double BoxRight(ProjectLane lane) => LaneWidth(lane) - LaneGap;
 
     private readonly TranslateTransform _dateShift = new();
+    private readonly ScaleTransform _scale = new(1, 1);
     private readonly List<(string Id, Border Box, RootCell Cell)> _boxes = [];
 
     public ProjectRootRow()
     {
+        LayoutTransform = _scale;
         DataContextChanged += (_, _) => Build();
+    }
+
+    /// <summary>Applies the zoom, and keeps the date column in view: the sideways scroll is in zoomed pixels, the shift inside the row is not.</summary>
+    private void Place()
+    {
+        var zoom = GetZoom(this);
+        _scale.ScaleX = _scale.ScaleY = zoom;
+        _dateShift.X = GetShift(this) / zoom;
     }
 
     /// <summary>Shows which box is selected without building the row again.</summary>
@@ -125,7 +143,7 @@ public sealed class ProjectRootRow : Border
 
         var date = DatePanel(row.FirstOfDay ? Day(row.Time) : null, Time(row.Time));
         date.RenderTransform = _dateShift;
-        _dateShift.X = GetShift(this);
+        Place();
         Panel.SetZIndex(date, 1);
         grid.Children.Add(date);
         Child = grid;
