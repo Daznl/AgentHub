@@ -53,7 +53,7 @@ public sealed record RootRowView(RootRow Row, RootLayout Layout, IProjectRowHost
 public sealed class ProjectRootRow : Border
 {
     public const double DateWidth = 112;
-    public const double RowHeight = 34;
+    public const double RowHeight = 42;
     /// <summary>The widest a box gets; a longer title is cut short (the whole of it is in the tooltip).</summary>
     public const double BoxWidth = 290;
     /// <summary>Room right of each column's boxes, where the arrows between waiting tasks run.</summary>
