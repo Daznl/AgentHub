@@ -3,7 +3,7 @@ namespace AgentHub.Services.Projects;
 /// <summary>Where a project, task or sub-task stands; the colour its box is filled with.</summary>
 public enum TaskState
 {
-    /// <summary>Orange: can be worked on now.</summary>
+    /// <summary>Green: can be worked on now.</summary>
     Active,
     /// <summary>Red: waits on another task, or on something the tree does not name.</summary>
     Waiting,
