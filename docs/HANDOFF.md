@@ -4,40 +4,37 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
-## Side piece, 2026-12-02: project roots
+## Side piece, 2026-12-02: Projects window
 
-Branch `feature/project-roots`. The owner asked to grow the to-do list into a project manager: every active project with its own list, all in one panel, tick or cross off as before, tasks with sub-tasks the owner creates, rows that hide or open, and a visualisation like a root system with the date and time on the left, so a year of work, old and new projects, can be seen. Hooking it into the Timeline tree comes later.
+Written 2026-12-02 at the end of the session that built it. All of it is on `main` (pull requests 34 to 38) and on the taskbar install (`34428b2`, `C:\Apps\AgentHub`, check said UP TO DATE). No work is left on a branch.
 
-Built (design in `docs/ARCHITECTURE.md`, "Projects"; use in README): **🌳 Projects** in the main header opens `ProjectsWindow`; `Services/Projects` holds `PlanNode`, `ProjectStore`, `ProjectRoots` (layout), `TodoImport`; `Controls/RootGutter` and `Controls/ProjectRootRow` draw the rows. The move package has a `projects` item.
+**What the owner asked for, in order:**
+1. Grow the to-do list into a project manager: every active project with its own list in one panel, tick or cross off as before, tasks with sub-tasks, sections that hide or open, dates on the left so a year of work can be seen. Hooking it into the Timeline tree comes later.
+2. Pull in the current repositories as projects.
+3. Tasks as boxes on the tree that are clicked and ticked; nothing GitHub-related (no merged pull requests); tasks summarised from the sessions, from the owner's prompts and the plain part of the agent's answers.
+4. Projects and tasks must not cross each other: each gets its own space.
+5. Projects not lined up one under another: each its own column, its tasks moving downwards. The owner chose one shared date axis over independent columns. Reply to the result: "great".
 
-Decisions taken without asking:
-- **Kept by AgentHub, not in the repositories**: `C:\data\agenthub\projects\<id>.json`, one per project, because a project need not be a repository and dates must be kept. The ✅ To do windows (`TODO.md`, which Claude Code reads) are unchanged; a project with a folder can import its `TODO.md`.
-- **Oldest at the top, now at the bottom**, roots growing down; one row per start and one per tick; lanes reused like the Timeline's branches; one colour per project.
-- **Tick only** (done, struck through), as the To do window; no separate "cancelled" state. Delete asks and, for a project, moves the file to `deleted\`.
-- **Dates can be typed**, so old projects can be entered with their real dates; a task dated before its parent is drawn at the parent's.
-- **Saved at once**, no Save button; a file changed elsewhere is read again before each change.
+**Where it stands** (design in `docs/ARCHITECTURE.md`, "Projects"; use in README, "Projects"):
+- **🌳 Projects** in the main header opens `ProjectsWindow`. `Services/Projects`: `PlanNode`, `ProjectStore`, `ProjectRoots` (layout), `TodoImport`, `RepoProjectImport`, `SessionTasks`. `Controls/RootGutter` and `Controls/ProjectRootRow` draw the rows; `ProjectsWindow.Import.cs` runs ⬇ Repositories.
+- **Layout:** a column per project (oldest on the left), one date axis down the left. Each box sits on the row of its start day; projects busy the same day share that day's rows. Inside a column it is an outline (each task directly above its sub-tasks, ├ │ └ guides); pass cells keep a column's lines unbroken on rows where it has nothing. A box never sits above the one before it in its column (its time is raised to that one's). Done boxes stay in place, struck through, done date inside.
+- **Interaction:** click a box to select it (accent edge, no list-row selection), double-click or F2 renames, ↑ / ↓ step within a project, Space ticks, ← / → close and open, Delete asks. A header of project names scrolls sideways with the list; the date column stays in view (inherited `ProjectRootRow.Shift`).
+- **⬇ Repositories:** a project per registered repository, a task per Claude Code / Codex session (haiku via `ClaudePrint`, bounded digest of the owner's prompts and the agent's last reply per turn), steps as sub-tasks, `TODO.md` tasks too. Nothing from GitHub.
 
-Checked: 14 new tests, whole suite green (493 passed, 10 skipped), 0 warnings. The window was looked at only off screen (`C:\data\agenthub\uitest\projects\projects-window.png`, `project-roots-rows.png`), not on the owner's screen, and it is not on the taskbar install.
+**Decisions taken without asking:**
+- Kept by AgentHub, not in the repositories: `C:\data\agenthub\projects\<id>.json`, one per project (`AGENTHUB_PROJECTS_DIR` moves it); closed boxes in `view\collapsed.json`. The ✅ To do windows (`TODO.md`) are unchanged.
+- Tick only, no "cancelled" state. Dates can be typed. Saved at once; a file changed elsewhere is read again before each change. Deleting a project moves its file to `deleted\`.
+- Column width is fixed per project (its tree depth plus a 290-pixel box); long titles are cut short with the whole title in the tooltip.
 
-Merged as pull request 34 and put on the taskbar install (`859c2f3`).
+**Checked:** 504 tests passed, 11 skipped, 0 warnings. The window was looked at off screen only (`C:\data\agenthub\renders\projects-window.png`, `project-roots-rows.png`); the owner has looked at the installed app.
 
-**Follow-up, branch `feature/import-repo-projects`:** the owner asked whether it pulls in the current repositories; it did not. Now **⬇ Repositories** (`RepoProjectImport`) makes a project per registered repository: first commit as start, archived after 90 quiet days, `TODO.md` tasks, and on **Yes** merged pull requests as done tasks. First live try put every pull request straight under its project: two rows each, a flood (50 in contractor-management alone), so they now hang under one closed **Merged pull requests** task. Live run over the owner's 10 repositories into `C:\data\agenthub\tests\repo-import-real` (`Live_the_registered_repositories_import_into_projects`, `AGENTHUB_LIVE_REPOS=1`); picture `C:\data\agenthub\uitest\projects\repo-import-real.png`. The owner's real projects folder was not touched.
+**Watch for:**
+- The deploy script's plain `dotnet` resolves to `C:\Program Files\dotnet`, which has no SDK here: put `C:\Tools\dotnet` first on `PATH` (and set `DOTNET_ROOT`) before `scripts\Deploy-Taskbar.cmd -CloseRunning`.
+- Haiku still lets the odd "Merge the … pull request" step through despite the prompt rule.
+- With many active projects the window scrolls sideways a lot; archived projects (90 quiet days) are hidden by default, and **Show** can pick one project.
+- Backup of the owner's projects before the session import: `C:\data\agenthub\projects-backup-20261202`.
 
-Merged as pull request 35, deployed (`989dc81`). The owner ran it with pull requests, then said: tasks should be boxes in the tree that are clicked and ticked; no merged or GitHub items at all; tasks summarised from the sessions, from the owner's prompts and the simple part of the agent's answers, with the tools already there.
-
-**Branch `feature/project-session-tasks`:** `SessionTasks` + reworked `RepoProjectImport` (sessions instead of git dates and pull requests; the old pull request groups are removed on the next import), tasks drawn as boxes on twigs, simultaneous ticks share one row. Backup of the owner's projects before this: `C:\data\agenthub\projects-backup-20261202`. Live: this repository's last six sessions with haiku gave sound titles and steps (`C:\data\agenthub\tests\session-tasks-real`, picture `C:\data\agenthub\uitest\projects\session-tasks-real.png`); the first answer after a message left finished work unticked, so the last answer of each turn is sent instead. Haiku still lets the odd "Merge the … pull request" step through despite the rule.
-
-Watch for: the deploy script's plain `dotnet` resolves to `C:\Program Files\dotnet`, which has no SDK on this computer; put `C:\Tools\dotnet` first on `PATH` for the deploy.
-
-Merged as pull request 36, deployed (`9224cd2`). The owner said projects and tasks must not cross over each other, each gets its own space, and chose "project blocks, outline".
-
-**Branch `feature/project-outline`:** `ProjectRoots` is now an outline: each project a block (gap row between), each task followed straight away by its sub-tasks, guides ├ │ └ per ancestor column, boxes indented by depth. Gone: lanes, month and Now rows, ✓ rows and shared tick rows; the done date sits in the box. **⤓ Now** stays, scrolling to the newest project at the bottom. Pictures: `C:\data\agenthub\renders\project-roots-rows.png`, `projects-window.png`.
-
-Merged as pull request 37, deployed (`e4d140d`). The owner: "much better", but projects should not be lined up one under another; each gets its own position across, its tasks moving downwards. Chose a shared time axis over independent columns.
-
-**Branch `feature/project-columns`:** a column per project (swim lanes), one date axis down the left; each node on the row of its start day, same-day work of several projects sharing rows; pass cells keep a column's lines unbroken across rows where it has nothing. Boxes are selected by click (no list-row selection), ↑ / ↓ step within a project, a header of project names scrolls sideways with the list while the dates stay put. Pictures: `C:\data\agenthub\renders\project-roots-rows.png`, `projects-window.png`.
-
-Next: the owner's look and feedback; then the hook into the Timeline tree (a project's folder names its repository).
+**Next:** the owner's feedback on the columns; then the hook into the Timeline tree (a project's folder names its repository), and linking a task to the sessions and commits that did it (`docs/ROADMAP.md`, "Projects").
 
 ## Side piece, 2026-12-01: repository story
 
