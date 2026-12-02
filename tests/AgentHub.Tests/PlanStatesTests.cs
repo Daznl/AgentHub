@@ -214,6 +214,23 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Projects_in_a_hidden_state_are_left_out_unless_picked_and_keep_their_colour()
+    {
+        var a = new PlanNode { Title = "A", Created = At(1, 1) };
+        a.AddChild("Open", At(1, 2));
+        var b = new PlanNode { Title = "B", Created = At(1, 3), OnHold = true };
+        b.AddChild("Later", At(1, 4));
+        var c = new PlanNode { Title = "C", Created = At(1, 5) };
+        c.AddChild("Open", At(1, 6));
+        var hidden = new HashSet<TaskState> { TaskState.OnHold };
+
+        var layout = ProjectRoots.Build([a, b, c], new RootOptions(new HashSet<string>(), HiddenStates: hidden));
+        Assert.Equal(["A", "C"], layout.Lanes.Select(l => l.Project.Title));
+        Assert.Equal(2, layout.Lanes[1].ColourIndex);
+        Assert.Equal(["B"], ProjectRoots.Build([a, b, c], new RootOptions(new HashSet<string>(), OnlyProject: b.Id, HiddenStates: hidden)).Lanes.Select(l => l.Project.Title));
+    }
+
+    [Fact]
     public void A_link_to_a_deleted_task_is_ignored()
     {
         var p = Project("P");

@@ -14,6 +14,7 @@ using MessageBox = System.Windows.MessageBox;
 using TextBox = System.Windows.Controls.TextBox;
 using Button = System.Windows.Controls.Button;
 using Cursors = System.Windows.Input.Cursors;
+using Point = System.Windows.Point;
 
 namespace AgentHub;
 
@@ -33,6 +34,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     /// <summary>The selected node and its project, kept by id so it survives a rebuild and a reread of the file.</summary>
     private (string Project, string Node)? _selected;
     private bool _rebuilding;
+    /// <summary>How big the rows are drawn (1 full size) and which project states are hidden; both kept in <c>view\view.json</c>.</summary>
+    private double _zoom = 1;
+    private readonly HashSet<TaskState> _hidden = [];
     private RootLayout _layout = new([], []);
 
     /// <param name="sources">Where ⬇ Repositories reads from: the registered repositories and how to ask Claude Code.</param>
@@ -46,6 +50,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         Closed += (_, _) => _import?.Cancel();
         var unreadable = _store.Load();
         LoadCollapsed();
+        LoadView();
         FillShowCombo();
         Rebuild(scrollToNow: true);
         if (unreadable.Count > 0) StatusText.Text = "Could not read: " + string.Join(", ", unreadable.Select(Path.GetFileName));
@@ -65,13 +70,20 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var scroller = FindScroller();
         var offset = scroller?.VerticalOffset ?? 0;
 
-        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show);
+        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show, HiddenStates: _hidden);
         var across = scroller?.HorizontalOffset ?? 0;
         _layout = ProjectRoots.Build(_store.Projects, options);
         var views = _layout.Rows.Select(r => new RootRowView(r, _layout, this)).ToList();
         RootList.ItemsSource = views;
-        HeaderScroller.Content = ProjectRootRow.Header(_layout, p => Select(p, p));
+        var header = ProjectRootRow.Header(_layout, p => Select(p, p));
+        header.LayoutTransform = new System.Windows.Media.ScaleTransform(_zoom, _zoom);
+        HeaderScroller.Content = header;
+        HeaderScroller.Margin = new Thickness(ProjectRootRow.DateWidth * _zoom, 0, 0, 0);
+        ProjectRootRow.SetZoom(RootList, _zoom);
+        ZoomText.Content = $"{Math.Round(_zoom * 100)}%";
         EmptyHint.Visibility = _store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_store.Projects.Count > 0 && _layout.Lanes.Count == 0 && _hidden.Count > 0)
+            StatusText.Text = "Every project is hidden by its state: tick more under States ▾.";
         _rebuilding = false;
 
         RootList.UpdateLayout();
@@ -89,7 +101,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void DrawArrows()
     {
         if (FindScroller() is not { } s) { Arrows.Show(_layout, 0, 0, RootList.ActualWidth, RootList.ActualHeight); return; }
-        Arrows.Show(_layout, s.HorizontalOffset, s.VerticalOffset, s.ViewportWidth, s.ViewportHeight);
+        Arrows.Show(_layout, s.HorizontalOffset, s.VerticalOffset, s.ViewportWidth, s.ViewportHeight, _zoom);
     }
 
     /// <summary>Scrolls a node's box into view, down and across.</summary>
@@ -98,9 +110,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (_layout.Find(nodeId) is not { } at || RootList.ItemsSource is not IList<RootRowView> views) return;
         RootList.ScrollIntoView(views[at.Row]);
         if (FindScroller() is not { } scroller) return;
-        var left = _layout.Lanes.Take(at.Lane).Sum(ProjectRootRow.LaneWidth);
-        var width = ProjectRootRow.LaneWidth(_layout.Lanes[at.Lane]);
-        var view = scroller.ViewportWidth - ProjectRootRow.DateWidth;
+        var left = _layout.Lanes.Take(at.Lane).Sum(ProjectRootRow.LaneWidth) * _zoom;
+        var width = ProjectRootRow.LaneWidth(_layout.Lanes[at.Lane]) * _zoom;
+        var view = scroller.ViewportWidth - ProjectRootRow.DateWidth * _zoom;
         if (left < scroller.HorizontalOffset) scroller.ScrollToHorizontalOffset(left);
         else if (left + width > scroller.HorizontalOffset + view) scroller.ScrollToHorizontalOffset(Math.Max(0, left + width - view));
     }
@@ -131,8 +143,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var recent = all.Count(n => n.Done is { } d && d >= since);
         SummaryText.Text = projects.Count == 0
             ? "Each project has its own column. Its tasks go down beneath it, on the day they started, sub-tasks under them. Oldest at the top, now at the bottom."
-            : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · "
-              + $"{states.Count(s => s == TaskState.Active)} tasks active · {states.Count(s => s == TaskState.Waiting)} dependent · {states.Count(s => s == TaskState.OnHold)} on hold · {recent} done in the last 30 days";
+            : $"{active} project{(active == 1 ? "" : "s")}{(projects.Count > active ? $" (+{projects.Count - active} archived)" : "")} · tasks: "
+              + $"{states.Count(s => s == TaskState.Active)} active · {states.Count(s => s == TaskState.Waiting)} dependent · {states.Count(s => s == TaskState.OnHold)} on hold · {recent} done in 30 d";
+        SummaryText.ToolTip = SummaryText.Text;
     }
 
     private void FillShowCombo()
@@ -716,6 +729,126 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void Now_Click(object sender, RoutedEventArgs e)
     {
         if (RootList.Items.Count > 0) RootList.ScrollIntoView(RootList.Items[^1]);
+    }
+
+    // ---- Zoom and which project states show, kept between openings -------------------------------------------
+
+    /// <summary>Zoom steps: down to a fifth, where a year of boxes reads as bands of colour.</summary>
+    private static readonly double[] ZoomSteps = [0.2, 0.3, 0.4, 0.5, 0.67, 0.8, 1, 1.25, 1.5];
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => ZoomBy(-1);
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => ZoomBy(1);
+    private void ZoomReset_Click(object sender, RoutedEventArgs e) => ZoomTo(1);
+
+    private void ZoomBy(int steps, Point? anchor = null)
+    {
+        var i = Array.FindIndex(ZoomSteps, z => z >= _zoom - 0.001);
+        if (i < 0) i = ZoomSteps.Length - 1;
+        ZoomTo(ZoomSteps[Math.Clamp(i + steps, 0, ZoomSteps.Length - 1)], anchor);
+    }
+
+    /// <summary>Changes the zoom, keeping the spot under <paramref name="anchor"/> (the mouse; the middle of the list by default) where it was.</summary>
+    private void ZoomTo(double zoom, Point? anchor = null)
+    {
+        if (Math.Abs(zoom - _zoom) < 0.001) return;
+        var scroller = FindScroller();
+        var at = anchor ?? new Point((scroller?.ViewportWidth ?? 0) / 2, (scroller?.ViewportHeight ?? 0) / 2);
+        var ratio = zoom / _zoom;
+        var x = ((scroller?.HorizontalOffset ?? 0) + at.X) * ratio - at.X;
+        var y = ((scroller?.VerticalOffset ?? 0) + at.Y) * ratio - at.Y;
+        _zoom = zoom;
+        SaveView();
+        Rebuild();
+        if (scroller is null) return;
+        scroller.ScrollToHorizontalOffset(Math.Max(0, x));
+        scroller.ScrollToVerticalOffset(Math.Max(0, y));
+        StatusText.Text = $"Zoom {Math.Round(zoom * 100)}%. Ctrl + mouse wheel zooms, Ctrl + 0 goes back to full size.";
+    }
+
+    private void RootList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        e.Handled = true;
+        ZoomBy(e.Delta > 0 ? 1 : -1, e.GetPosition(RootList));
+    }
+
+    /// <summary>Ctrl + −, Ctrl + + (or =), Ctrl + 0. True when the key was a zoom key.</summary>
+    private bool ZoomKey(Key key)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return false;
+        switch (key)
+        {
+            case Key.OemMinus or Key.Subtract: ZoomBy(-1); return true;
+            case Key.OemPlus or Key.Add: ZoomBy(1); return true;
+            case Key.D0 or Key.NumPad0: ZoomTo(1); return true;
+            default: return false;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ZoomKey(e.Key)) e.Handled = true;
+    }
+
+    private void States_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = StatesBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var state in new[] { TaskState.Active, TaskState.Waiting, TaskState.OnHold, TaskState.Complete })
+        {
+            var item = new MenuItem
+            {
+                Header = $"Projects {TaskPaint.Name(state)}", IsCheckable = true, IsChecked = !_hidden.Contains(state), StaysOpenOnClick = true,
+                Icon = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = TaskPaint.Fill(state) },
+            };
+            item.Click += (_, _) =>
+            {
+                if (item.IsChecked) _hidden.Remove(state);
+                else _hidden.Add(state);
+                SaveView();
+                ShowStatesButton();
+                Rebuild();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The States button says when some states are hidden.</summary>
+    private void ShowStatesButton()
+    {
+        StatesBtn.Content = _hidden.Count == 0 ? "States ▾" : $"States ({4 - _hidden.Count} of 4) ▾";
+        StatesBtn.ToolTip = _hidden.Count == 0
+            ? "Which projects to show by their state: hide the ones on hold, complete, and so on"
+            : "Hidden: projects " + string.Join(", ", _hidden.Order().Select(TaskPaint.Name)) + ". Picking one project under Show shows it whatever its state.";
+    }
+
+    private string ViewPath => Path.Combine(_store.Root, "view", "view.json");
+
+    private sealed record ViewSettings(double Zoom, List<string> HiddenStates);
+
+    private void LoadView()
+    {
+        try
+        {
+            if (File.Exists(ViewPath) && JsonSerializer.Deserialize<ViewSettings>(File.ReadAllText(ViewPath)) is { } v)
+            {
+                _zoom = ZoomSteps.MinBy(z => Math.Abs(z - v.Zoom));
+                foreach (var name in v.HiddenStates ?? [])
+                    if (Enum.TryParse<TaskState>(name, out var s)) _hidden.Add(s);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        ShowStatesButton();
+    }
+
+    private void SaveView()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ViewPath)!);
+            File.WriteAllText(ViewPath, JsonSerializer.Serialize(new ViewSettings(_zoom, _hidden.Order().Select(s => s.ToString()).ToList())));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     // ---- Which rows are closed, kept between openings --------------------------------------------------------
