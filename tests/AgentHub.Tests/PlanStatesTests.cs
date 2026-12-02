@@ -266,6 +266,51 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Opening_a_task_in_the_middle_of_a_chain_opens_every_finished_task_after_it_across_projects()
+    {
+        var store = new ProjectStore(_root);
+        var p = store.Create("P", At(1, 1));
+        var q = store.Create("Q", At(1, 1));
+        string a = "", b = "", c = "", d = "", other = "";
+        store.Change(p.Id, x =>
+        {
+            var na = x.AddChild("A", At(1, 2));
+            var nb = x.AddChild("B", At(1, 3));
+            nb.WaitsOn = [na.Id];
+            (a, b) = (na.Id, nb.Id);
+            other = x.AddChild("Unrelated", At(1, 4)).Id;
+        });
+        store.Change(q.Id, x =>
+        {
+            var parent = x.AddChild("Q task", At(1, 5));
+            var nc = parent.AddChild("C", At(1, 5));
+            nc.WaitsOn = [b];
+            c = nc.Id;
+            var nd = x.AddChild("D", At(1, 6));
+            nd.WaitsOn = [parent.Id];
+            d = nd.Id;
+        });
+        store.Change(p.Id, x => PlanStates.Finish(x, At(2, 1)));
+        store.Change(q.Id, x => PlanStates.Finish(x, At(2, 2)));
+        Assert.All(store.Projects.SelectMany(x => x.SelfAndDescendants()), n => Assert.True(n.IsDone));
+
+        // B, in the middle, is opened again: C waited on it, and D waited on C's parent, which C's opening opened.
+        var before = PlanCascade.DoneIds(store.Projects);
+        store.Change(p.Id, x => PlanStates.Reopen(x.Find(b)!.Value.Node));
+        before.ExceptWith(PlanCascade.DoneIds(store.Projects));
+        var opened = PlanCascade.ReopenWaiters(store, before);
+
+        Assert.Equal(["C", "D"], opened);
+        var states = new StateMap(store.Projects);
+        Assert.Equal(TaskState.Active, states.Of(states.Node(b)!));
+        Assert.Equal(TaskState.Waiting, states.Of(states.Node(c)!));
+        Assert.Equal(TaskState.Waiting, states.Of(states.Node(d)!));
+        Assert.Equal(TaskState.Complete, states.Of(states.Node(a)!));
+        Assert.Equal(TaskState.Complete, states.Of(states.Node(other)!));
+        Assert.False(states.Node(q.Id)!.IsDone);
+    }
+
+    [Fact]
     public void A_link_to_a_deleted_task_is_ignored()
     {
         var p = Project("P");

@@ -310,14 +310,19 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private bool ChangeNode(string projectId, string nodeId, Action<PlanNode, PlanNode, PlanNode?> change, string? status = null)
     {
         var found = false;
+        var reopened = new List<string>();
         try
         {
+            var doneBefore = PlanCascade.DoneIds(_store.Projects);
             found = _store.Change(projectId, p =>
             {
                 if (p.Find(nodeId) is not { } f) return;
                 found = true;
                 change(p, f.Node, f.Parent);
             }) is not null && found;
+            // Whatever opened again (an untick, a new sub-task under a complete task) opens the finished tasks that waited on it.
+            doneBefore.ExceptWith(PlanCascade.DoneIds(_store.Projects));
+            if (found && doneBefore.Count > 0) reopened = PlanCascade.ReopenWaiters(_store, doneBefore);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -326,6 +331,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         }
         if (!found) StatusText.Text = "That item is gone: it was removed elsewhere. Showing the projects as they are now.";
         else if (status is not null) StatusText.Text = status;
+        if (reopened.Count > 0)
+            StatusText.Text += $" Opened again, as {(reopened.Count == 1 ? "it waited" : "they waited")} on it: {string.Join(", ", reopened.Take(4).Select(t => $"“{Short(t, 40)}”"))}{(reopened.Count > 4 ? $" and {reopened.Count - 4} more" : "")}.";
         return found;
     }
 

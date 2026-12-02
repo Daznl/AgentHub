@@ -195,3 +195,56 @@ public static class PlanMoves
     public static DateTimeOffset DropTime(RootLayout layout, int row, bool fromAbove) =>
         layout.Rows[row].Time.AddSeconds(fromAbove ? 1 : -1);
 }
+
+/// <summary>
+/// A finished task that waited on one which is open again cannot stay finished: it is opened too (and shows dependent),
+/// and so on down the chain, across projects. Runs after every change.
+/// </summary>
+public static class PlanCascade
+{
+    /// <summary>The ids of every done node in the projects.</summary>
+    public static HashSet<string> DoneIds(IEnumerable<PlanNode> projects) =>
+        projects.SelectMany(p => p.SelfAndDescendants()).Where(n => n.IsDone).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Opens again every done node that waits on one of <paramref name="opened"/>, then those that wait on what that opened,
+    /// until nothing more opens. Each project is changed through the store, so its file is read again first and its parents
+    /// follow. Returns the titles of the nodes it opened.
+    /// </summary>
+    public static List<string> ReopenWaiters(ProjectStore store, IEnumerable<string> opened)
+    {
+        var titles = new List<string>();
+        // Only nodes still there and open: a deleted one holds nothing up (links to it are ignored).
+        var open = OpenNow(store, opened);
+        while (open.Count > 0)
+        {
+            var before = DoneIds(store.Projects);
+            var waiters = store.Projects
+                .Select(p => (p.Id, Ids: p.SelfAndDescendants().Where(n => n.IsDone && n.WaitsOn?.Any(open.Contains) == true).Select(n => n.Id).ToList()))
+                .Where(x => x.Ids.Count > 0)
+                .ToList();
+            if (waiters.Count == 0) break;
+            foreach (var (projectId, ids) in waiters)
+                store.Change(projectId, p =>
+                {
+                    foreach (var id in ids)
+                        if (p.Find(id)?.Node is { IsDone: true } n)
+                        {
+                            titles.Add(n.Title);
+                            PlanStates.Reopen(n);
+                        }
+                });
+            open = before;
+            open.ExceptWith(DoneIds(store.Projects));
+            open = OpenNow(store, open);
+        }
+        return titles;
+    }
+
+    private static HashSet<string> OpenNow(ProjectStore store, IEnumerable<string> ids)
+    {
+        var open = store.Projects.SelectMany(p => p.SelfAndDescendants()).Where(n => !n.IsDone).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        open.IntersectWith(ids);
+        return open;
+    }
+}
