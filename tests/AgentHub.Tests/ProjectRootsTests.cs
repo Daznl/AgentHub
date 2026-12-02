@@ -547,6 +547,19 @@ public class ProjectRootsTests : IDisposable
         var zoomedFrame = new Border { Background = (Brush)app.Resources["WindowBackgroundBrush"], Child = zoomedContent, Width = 1320, Height = 820 };
         zoomedFrame.Resources.MergedDictionaries.Add(zoomedResources);
         Render(zoomedFrame, null, save: "projects-window-zoomed.png");
+
+        // The menus' items as the app draws them: tick boxes on items that can be ticked, the state dot as an icon.
+        var menuStyle = (Style)app.Resources[typeof(ContextMenu)];
+        var items = new StackPanel { Width = 240, Background = new SolidColorBrush(Color.FromRgb(0x10, 0x18, 0x26)) };
+        items.Resources.Add(typeof(MenuItem), menuStyle.Resources[typeof(MenuItem)]);
+        foreach (var (state, shown, enabled) in new[] { (TaskState.Active, true, true), (TaskState.Waiting, true, true), (TaskState.OnHold, false, false), (TaskState.Complete, false, true) })
+            items.Children.Add(new MenuItem
+            {
+                Header = $"Projects {TaskPaint.Name(state)}", IsCheckable = true, IsChecked = shown, IsEnabled = enabled,
+                Icon = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = TaskPaint.Fill(state) },
+            });
+        items.Children.Add(new MenuItem { Header = "Waits on… (W)" });
+        Render(items, null, save: "menu-items.png");
     });
 
     private sealed class StubHost : IProjectRowHost
