@@ -468,7 +468,10 @@ public class ProjectRootsTests : IDisposable
         model.Notes = "Check with geology before export.";
 
         var hub = Project("AgentHub", At(1, 20, 8));
-        hub.AddChild("Session story", At(2, 1, 9)).Done = At(2, 6, 17);
+        var story = hub.AddChild("Session story", At(2, 1, 9));
+        story.Done = At(2, 6, 17);
+        // A wait that is over: both ends done, the arrow stays, in gold.
+        story.WaitsOn = [ingest.Children[0].Id];
         var roots = hub.AddChild("Project roots", At(2, 18, 9));
         roots.AddChild("Store and layout", At(2, 18, 10)).Done = At(2, 19, 12);
         var window = roots.AddChild("Window", At(2, 19, 13));

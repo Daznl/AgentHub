@@ -18,7 +18,7 @@ Merged (pull requests 40, 41 and the on-hold one) and installed on the taskbar (
 - Unticking a parent reopens only the sub-tasks whose done date equals its own (those that completed it); earlier gold stays.
 - Old files: a ticked parent with open children reads as all done (children take its date). The installed app will apply this to the owner's projects on first read after deploy; back up `C:\data\agenthub\projects` first.
 - A finished session from ⬇ Repositories now ticks all its steps (before, unfinished steps stayed open under a ticked task).
-- Any node (a project too) can wait. A done task's arrows are hidden; links whose target is done show faint dashed gold.
+- Any node (a project too) can wait. Arrows stay once either end is done, in gold (owner asked; at first a done task's arrows were hidden).
 - Boxes are now one width per column (all right edges line up), so arrows have a clean gap (`LaneGap` 30) to run in.
 - Links to a deleted task are ignored, not cleaned up.
 

@@ -9,7 +9,7 @@ namespace AgentHub.Controls;
 
 /// <summary>
 /// The arrows between waiting tasks, drawn over the Projects list: from the task that waits to the one it waits on, red
-/// while that one is unfinished, faint gold once it is done. A task inside a closed box draws from or to that box. The list
+/// while it still holds the task up, gold once either end is done (kept, so the history stays). A task inside a closed box draws from or to that box. The list
 /// is virtualised (only rows on screen exist), so the arrows are worked out from the layout and the scroll position, not
 /// from the boxes themselves; every box of a column ends at the same edge (<see cref="ProjectRootRow.BoxRight"/>), and
 /// arrows run in the gap right of it.
@@ -44,11 +44,13 @@ public sealed class WaitArrows : FrameworkElement
         double Mid(int row) => row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2;
         Point Left(int row, int lane, int depth) => new(LaneX(lane) + ProjectRootRow.BoxLeft(depth), Mid(row));
         Point Right(int row, int lane) => new(LaneX(lane) + ProjectRootRow.BoxRight(layout.Lanes[lane]), Mid(row));
+        // Red only while it still holds the task up; kept, in gold, once either end is done, so the history stays.
+        var open = !to.IsDone && !from.IsDone;
         // Never back over either box: right end to left end across to a column on the right, left end to right end across
         // to one on the left, and within a column right end to right end, round through the gap beside it.
-        return b.Lane > a.Lane ? (Right(a.Row, a.Lane), Left(b.Row, b.Lane, b.Cell.Depth), ArrowWay.Right, !to.IsDone)
-            : b.Lane < a.Lane ? (Left(a.Row, a.Lane, a.Cell.Depth), Right(b.Row, b.Lane), ArrowWay.Left, !to.IsDone)
-            : (Right(a.Row, a.Lane), Right(b.Row, b.Lane), ArrowWay.Round, !to.IsDone);
+        return b.Lane > a.Lane ? (Right(a.Row, a.Lane), Left(b.Row, b.Lane, b.Cell.Depth), ArrowWay.Right, open)
+            : b.Lane < a.Lane ? (Left(a.Row, a.Lane, a.Cell.Depth), Right(b.Row, b.Lane), ArrowWay.Left, open)
+            : (Right(a.Row, a.Lane), Right(b.Row, b.Lane), ArrowWay.Round, open);
     }
 
     /// <summary>Which way an arrow goes: to a column on the right, to one on the left, or round within its own column.</summary>
@@ -62,7 +64,7 @@ public sealed class WaitArrows : FrameworkElement
         var shift = new Vector(-_left, -_top);
         foreach (var (from, to) in _layout.States.Links())
         {
-            if (from.IsDone || Route(_layout, from, to) is not { } r) continue;
+            if (Route(_layout, from, to) is not { } r) continue;
             var a = r.From + shift;
             var b = r.To + shift;
             // Skip arrows wholly above or below the viewport.
@@ -78,11 +80,10 @@ public sealed class WaitArrows : FrameworkElement
             }
             curve.Freeze();
             var brush = r.Open ? TaskPaint.ArrowOpen : TaskPaint.ArrowDone;
-            var pen = new Pen(brush, r.Open ? 2 : 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            if (!r.Open) pen.DashStyle = DashStyles.Dash;
+            var pen = new Pen(brush, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             pen.Freeze();
-            dc.PushOpacity(r.Open ? 1 : 0.55);
-            dc.DrawGeometry(null, new Pen(Halo, r.Open ? 5 : 4), curve);
+            dc.PushOpacity(r.Open ? 1 : 0.85);
+            dc.DrawGeometry(null, new Pen(Halo, 5), curve);
             dc.DrawGeometry(null, pen, curve);
             dc.DrawEllipse(brush, null, a, 3, 3);
             dc.DrawGeometry(brush, null, Head(c2, b));
