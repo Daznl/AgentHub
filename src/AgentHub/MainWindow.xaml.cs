@@ -625,6 +625,21 @@ public partial class MainWindow : Window
         window.Activate();
     }
 
+    private ProjectsWindow? _projectsWindow;
+
+    // One Projects window, reused; not modal, so it sits beside the Cockpit.
+    private void OpenProjects_Click(object sender, RoutedEventArgs e)
+    {
+        if (_projectsWindow is null)
+        {
+            _projectsWindow = new ProjectsWindow { Owner = this };
+            _projectsWindow.Closed += (_, _) => _projectsWindow = null;
+            _projectsWindow.Show();
+        }
+        if (_projectsWindow.WindowState == WindowState.Minimized) _projectsWindow.WindowState = WindowState.Normal;
+        _projectsWindow.Activate();
+    }
+
     private readonly Dictionary<string, TodoWindow> _todoWindows = new(StringComparer.OrdinalIgnoreCase);
 
     private void OpenTodo_Click(object sender, RoutedEventArgs e) => ShowTodo(TodoWindow.HomeFolder);

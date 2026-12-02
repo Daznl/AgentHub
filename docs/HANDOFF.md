@@ -4,6 +4,23 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-02: project roots
+
+Branch `feature/project-roots`. The owner asked to grow the to-do list into a project manager: every active project with its own list, all in one panel, tick or cross off as before, tasks with sub-tasks the owner creates, rows that hide or open, and a visualisation like a root system with the date and time on the left, so a year of work, old and new projects, can be seen. Hooking it into the Timeline tree comes later.
+
+Built (design in `docs/ARCHITECTURE.md`, "Projects"; use in README): **🌳 Projects** in the main header opens `ProjectsWindow`; `Services/Projects` holds `PlanNode`, `ProjectStore`, `ProjectRoots` (layout), `TodoImport`; `Controls/RootGutter` and `Controls/ProjectRootRow` draw the rows. The move package has a `projects` item.
+
+Decisions taken without asking:
+- **Kept by AgentHub, not in the repositories**: `C:\data\agenthub\projects\<id>.json`, one per project, because a project need not be a repository and dates must be kept. The ✅ To do windows (`TODO.md`, which Claude Code reads) are unchanged; a project with a folder can import its `TODO.md`.
+- **Oldest at the top, now at the bottom**, roots growing down; one row per start and one per tick; lanes reused like the Timeline's branches; one colour per project.
+- **Tick only** (done, struck through), as the To do window; no separate "cancelled" state. Delete asks and, for a project, moves the file to `deleted\`.
+- **Dates can be typed**, so old projects can be entered with their real dates; a task dated before its parent is drawn at the parent's.
+- **Saved at once**, no Save button; a file changed elsewhere is read again before each change.
+
+Checked: 14 new tests, whole suite green (493 passed, 10 skipped), 0 warnings. The window was looked at only off screen (`C:\data\agenthub\uitest\projects\projects-window.png`, `project-roots-rows.png`), not on the owner's screen, and it is not on the taskbar install.
+
+Next: the owner's look and feedback; then the hook into the Timeline tree (a project's folder names its repository).
+
 ## Side piece, 2026-12-01: repository story
 
 Branch `feature/session-story`. The owner asked for "a little agent that runs alongside all of the runs": it reads only the messages the owner sends, writes one sentence per message of what the owner did (looking at the agent's last reply when the message is unclear), keeps one story per repository that new sessions continue, copes with parallel sessions (two Raptor projects open at once), shows in the Timeline tree as an explanation of what was happening, and never gets overwhelmed by context.

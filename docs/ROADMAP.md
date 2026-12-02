@@ -90,6 +90,13 @@
 - [ ] Antigravity / Gemini CLI sessions (`~/.gemini`), once History reads them
 - [ ] Claude Code's per-project trust and MCP settings in `~/.claude.json`, without the keys
 
+## Projects (included)
+
+- [x] 🌳 Projects: every project's tasks and sub-tasks as roots on a time line, ticked off, closed and opened, dates on the left, kept in `C:\data\agenthub\projects`
+- [x] Import a project folder's `TODO.md`
+- [ ] Hook the projects into the Timeline tree and the 3D world (a project's folder ties it to a repository)
+- [ ] Link a task to the sessions and commits that did it
+
 ## 3D world (experimental)
 
 See [WORLD_3D.md](WORLD_3D.md). Stage 1 (git, sessions, pull requests, worktrees, live panes) is built. Next layers, each worked out by AgentHub from the repositories' own code, never by connecting to the services: files and folders, then APIs and frontends, then data stores (Snowflake) and cloud resources (Azure), then links between repositories.
