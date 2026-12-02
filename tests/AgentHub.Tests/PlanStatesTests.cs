@@ -339,6 +339,32 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void In_the_middle_of_a_tasks_sub_tasks_a_drop_stays_among_them_and_lands_in_order()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        var a1 = a.AddChild("A1", At(1, 3));
+        var a2 = a.AddChild("A2", At(1, 4));
+        var b = p.AddChild("B", At(1, 6));
+        var layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        int Row(PlanNode n) => layout.Find(n.Id)!.Value.Row;
+
+        // B dragged up between A1 and A2 and far left: it cannot be a task of the project there (it would jump past A2),
+        // so it becomes A's sub-task, between A1 and A2.
+        var plan = PlanDrops.Plan(layout, b, Row(b), Row(a2), 0, 1)!;
+        Assert.Equal(a, plan.Parent);
+        Assert.Equal(2, plan.Depth);
+        p.Children.Remove(b);
+        a.Children.Add(b);
+        PlanMoves.Move(b, a, plan.Start);
+        Assert.Equal(["A1", "B", "A2"], ProjectRoots.Ordered(a).Select(n => n.Title));
+
+        // Below the last sub-task, left lifts it out to a task of the project again.
+        layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        Assert.Equal(p, PlanDrops.Plan(layout, a1, Row(a1), layout.Find(a2.Id)!.Value.Row, 0, 1)!.Parent);
+    }
+
+    [Fact]
     public void Dragging_into_another_column_moves_the_task_to_that_project_and_never_before_it_starts()
     {
         var p = Project("P");
