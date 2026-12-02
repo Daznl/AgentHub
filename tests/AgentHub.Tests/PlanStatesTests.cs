@@ -517,4 +517,25 @@ public class PlanStatesTests : IDisposable
         var c = WaitArrows.Route(closed, waits, inner)!.Value;
         Assert.Equal(closed.Find(target.Id)!.Value.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2, c.To.Y);
     }
+
+    [Fact]
+    public void An_arrow_round_a_column_steps_out_past_the_arrows_inside_it()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        var a1 = a.AddChild("A1", At(1, 3));
+        var a2 = a.AddChild("A2", At(1, 4));
+        var a3 = a.AddChild("A3", At(1, 5));
+        var b = p.AddChild("B", At(1, 6));
+        var other = Project("Other");
+        var o = other.AddChild("O", At(1, 7));
+        a2.WaitsOn = [a1.Id];  // inner, between sub-tasks
+        a3.WaitsOn = [a1.Id];  // wraps a2 -> a1
+        b.WaitsOn = [a.Id];    // wraps both
+        o.WaitsOn = [a3.Id];   // to another column: not round
+
+        var layout = ProjectRoots.Build([p, other], new RootOptions(new HashSet<string>()));
+        var routes = new[] { (a2, a1), (a3, a1), (b, a), (o, a3) }.Select(x => WaitArrows.Route(layout, x.Item1, x.Item2)!.Value).ToList();
+        Assert.Equal([0, 1, 2, 0], WaitArrows.NestLevels(routes));
+    }
 }

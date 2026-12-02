@@ -57,7 +57,7 @@ public sealed class ProjectRootRow : Border
     /// <summary>The widest a box gets; a longer title is cut short (the whole of it is in the tooltip).</summary>
     public const double BoxWidth = 290;
     /// <summary>Room right of each column's boxes, where the arrows between waiting tasks run.</summary>
-    public const double LaneGap = 30;
+    public const double LaneGap = 44;
     /// <summary>A box's height inside its row.</summary>
     public const double BoxHeight = 28;
     /// <summary>What a dragged box carries: "project id|node id|where in the box it was picked up (x)".</summary>

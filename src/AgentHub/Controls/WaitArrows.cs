@@ -85,6 +85,38 @@ public sealed class WaitArrows : FrameworkElement
     /// <summary>Which way an arrow goes: to a column on the right, to one on the left, or round within its own column.</summary>
     public enum ArrowWay { Right, Left, Round }
 
+    /// <summary>How far out a round arrow bulges per level of nesting (control-point reach, unzoomed).</summary>
+    public const double NestStep = 12;
+
+    /// <summary>The most levels an arrow steps out, so the outermost stays near its own column's gap.</summary>
+    public const int MaxNest = 2;
+
+    /// <summary>
+    /// For round arrows (within one column), how many others each wraps: 0 when none lies inside its span of rows, else one
+    /// more than the deepest one inside, at most <see cref="MaxNest"/>. An arrow inside another's span (ends shared or not)
+    /// counts as inside; of two with the same span the later one goes outside. Other arrows get 0.
+    /// </summary>
+    public static int[] NestLevels(IReadOnlyList<(Point From, Point To, ArrowWay Way, bool Open)> routes)
+    {
+        var levels = new int[routes.Count];
+        (double Top, double Bottom) Span(int i) => (Math.Min(routes[i].From.Y, routes[i].To.Y), Math.Max(routes[i].From.Y, routes[i].To.Y));
+        bool Inside(int inner, int outer)
+        {
+            if (routes[inner].From.X != routes[outer].From.X) return false;
+            var (it, ib) = Span(inner);
+            var (ot, ob) = Span(outer);
+            if (it < ot || ib > ob) return false;
+            return it > ot || ib < ob || inner < outer;
+        }
+        // Shorter spans first, so everything inside an arrow has its level before the arrow itself.
+        var order = Enumerable.Range(0, routes.Count).Where(i => routes[i].Way == ArrowWay.Round)
+            .OrderBy(i => Span(i).Bottom - Span(i).Top).ThenBy(i => i).ToList();
+        foreach (var i in order)
+            foreach (var j in order)
+                if (j != i && Inside(j, i)) levels[i] = Math.Min(MaxNest, Math.Max(levels[i], levels[j] + 1));
+        return levels;
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         if (_layout.Rows.Count == 0) return;
@@ -92,14 +124,17 @@ public sealed class WaitArrows : FrameworkElement
         var dates = ProjectRootRow.DateWidth * _zoom;
         dc.PushClip(new RectangleGeometry(new Rect(dates, 0, Math.Max(0, _width - dates), Math.Max(0, _height))));
         var shift = new Vector(-_left, -_top);
-        foreach (var (from, to) in _layout.States.Links())
+        var routes = _layout.States.Links().Select(l => Route(_layout, l.From, l.To)).OfType<(Point From, Point To, ArrowWay Way, bool Open)>().ToList();
+        var levels = NestLevels(routes);
+        for (var i = 0; i < routes.Count; i++)
         {
-            if (Route(_layout, from, to) is not { } r) continue;
+            var r = routes[i];
             var a = new Point(r.From.X * _zoom, r.From.Y * _zoom) + shift;
             var b = new Point(r.To.X * _zoom, r.To.Y * _zoom) + shift;
             // Skip arrows wholly above or below the viewport.
             if (Math.Max(a.Y, b.Y) < -40 || Math.Min(a.Y, b.Y) > _height + 40) continue;
-            var reach = (22 + Math.Min(10, Math.Abs(b.Y - a.Y) / 40)) * Math.Max(0.4, _zoom);
+            // A round arrow that wraps others bulges further out, so it never runs over the ones inside it.
+            var reach = (22 + Math.Min(10, Math.Abs(b.Y - a.Y) / 40) + NestStep * levels[i]) * Math.Max(0.4, _zoom);
             var c1 = new Point(r.Way == ArrowWay.Left ? a.X - reach : a.X + reach, a.Y);
             var c2 = new Point(r.Way == ArrowWay.Right ? b.X - reach : b.X + reach, b.Y);
             var curve = new StreamGeometry();
