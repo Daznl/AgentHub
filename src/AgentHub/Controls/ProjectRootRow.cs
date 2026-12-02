@@ -187,7 +187,7 @@ public sealed class ProjectRootRow : Border
         var project = cell.Project;
         var host = view.Host;
         var states = view.Layout.States;
-        var ink = TaskPaint.Ink(cell.State);
+        var ink = TaskPaint.Ink(cell.State, cell.Depth == 0, cell.HasChildren);
         var panel = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
         var title = Short(node.Title);
 
@@ -316,7 +316,7 @@ public sealed class ProjectRootRow : Border
     /// </summary>
     private static void Paint(Border box, RootCell cell, bool selected)
     {
-        box.Background = TaskPaint.Fill(cell.State);
+        box.Background = TaskPaint.Fill(cell.State, cell.Depth == 0, cell.HasChildren);
         double edge;
         if (selected)
         {
@@ -344,7 +344,7 @@ public sealed class ProjectRootRow : Border
             var chip = new Border
             {
                 Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center,
-                Background = TaskPaint.Fill(state), BorderBrush = RootGutter.ProjectBrush(lane.ColourIndex), BorderThickness = new Thickness(1.5),
+                Background = TaskPaint.Fill(state, isProject: true, hasChildren: p.Children.Count > 0), BorderBrush = RootGutter.ProjectBrush(lane.ColourIndex), BorderThickness = new Thickness(1.5),
                 ToolTip = "The project is " + TaskPaint.Name(state),
             };
             var name = new TextBlock

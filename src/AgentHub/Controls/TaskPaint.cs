@@ -8,7 +8,8 @@ using Point = System.Windows.Point;
 namespace AgentHub.Controls;
 
 /// <summary>
-/// The fill of a box by its <see cref="TaskState"/>: red when it waits, green when active, gold when complete, each a
+/// The fill of a box by its <see cref="TaskState"/>: red when it waits, purple on hold, gold when complete, and when active
+/// green for a task, blue for a parent, orange for the project; each a
 /// little metallic (a light band at the top, a darker one through the middle). Gold is the brightest and shiniest, so a
 /// year of finished work reads as a sea of gold; red is the dullest.
 /// </summary>
@@ -18,25 +19,35 @@ public static class TaskPaint
     private static readonly Brush ActiveFill = Metal("#A8E6BD", "#4FB37E", "#2F8A5A", "#3F9D6A");
     private static readonly Brush WaitingFill = Metal("#B5504B", "#9A302C", "#7F2220", "#8E2A26");
     private static readonly Brush HoldFill = Metal("#DCC6FB", "#9C6BE2", "#7441BA", "#8653CB");
+    private static readonly Brush ParentFill = Metal("#A9CDF7", "#4C8EDB", "#2B67B3", "#3A7AC6");
+    private static readonly Brush ProjectFill = Metal("#FFD2A3", "#F2994A", "#D06F1C", "#E4822E");
 
     private static readonly Brush DarkText = Solid("#2A1A04"), GreenText = Solid("#05200F"), LightText = Solid("#FFF1EE");
 
     /// <summary>The colour of a link that still holds a task up, and of one whose task is now free.</summary>
     public static readonly Brush ArrowOpen = Solid("#FF6B5E"), ArrowDone = Solid("#E9C054");
 
-    public static Brush Fill(TaskState state) => state switch
+    /// <summary>
+    /// The fill for a state. Active splits by place in the tree: green for a task with nothing under it (the work itself),
+    /// blue for a task whose sub-tasks are active, orange for the project at the top.
+    /// </summary>
+    public static Brush Fill(TaskState state, bool isProject = false, bool hasChildren = false) => state switch
     {
         TaskState.Complete => GoldFill,
         TaskState.Waiting => WaitingFill,
         TaskState.OnHold => HoldFill,
+        _ when isProject => ProjectFill,
+        _ when hasChildren => ParentFill,
         _ => ActiveFill,
     };
 
-    /// <summary>Text on the fill: dark on gold and green, light on red.</summary>
-    public static Brush Ink(TaskState state) => state switch
+    /// <summary>Text on the fill: dark on gold, green and orange, light on red, purple and blue.</summary>
+    public static Brush Ink(TaskState state, bool isProject = false, bool hasChildren = false) => state switch
     {
         TaskState.Complete => DarkText,
         TaskState.Waiting or TaskState.OnHold => LightText,
+        _ when isProject => DarkText,
+        _ when hasChildren => LightText,
         _ => GreenText,
     };
 
