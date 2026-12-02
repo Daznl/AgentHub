@@ -169,6 +169,7 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="RootList_ScrollChanged"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                              PreviewKeyDown="RootList_KeyDown" PreviewMouseWheel="RootList_PreviewMouseWheel"
+                             AllowDrop="True" DragOver="RootList_DragOver" DragLeave="RootList_DragLeave" Drop="RootList_Drop"
                              AutomationProperties.Name="Projects">
                         <ListBox.ItemTemplate>
                             <DataTemplate>

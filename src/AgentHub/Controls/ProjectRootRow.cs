@@ -13,6 +13,10 @@ using Orientation = System.Windows.Controls.Orientation;
 using Panel = System.Windows.Controls.Panel;
 using Cursors = System.Windows.Input.Cursors;
 using Brushes = System.Windows.Media.Brushes;
+using Point = System.Windows.Point;
+using DataObject = System.Windows.DataObject;
+using DragDropEffects = System.Windows.DragDropEffects;
+using DragDrop = System.Windows.DragDrop;
 
 namespace AgentHub.Controls;
 
@@ -56,6 +60,8 @@ public sealed class ProjectRootRow : Border
     public const double LaneGap = 30;
     /// <summary>A box's height inside its row.</summary>
     public const double BoxHeight = 28;
+    /// <summary>What a dragged box carries: "project id|node id".</summary>
+    public const string DragFormat = "AgentHub.PlanNode";
 
     private static readonly Brush Muted = Freeze("#7E8CA6"), Dim = Freeze("#5F6F89");
     private static readonly Brush DateText = Freeze("#9AA8BE"), DayRule = Freeze("#16212F"), Back = Freeze("#0A111B");
@@ -252,12 +258,25 @@ public sealed class ProjectRootRow : Border
             Cursor = Cursors.Hand,
             ContextMenu = Menu(host, project, node, states, waitsOn),
         };
+        Point? pressed = null;
         box.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount == 2) host.Edit(project, node);
             else host.Select(project, node);
+            pressed = e.ClickCount == 1 ? e.GetPosition(box) : null;
             e.Handled = true;
         };
+        box.MouseLeftButtonUp += (_, _) => pressed = null;
+        // Drag a task up or down its column to move it on the time line. A project's start sets its column, so it stays put.
+        if (cell.Depth > 0)
+            box.MouseMove += (_, e) =>
+            {
+                if (pressed is not { } from || e.LeftButton != MouseButtonState.Pressed) return;
+                var at = e.GetPosition(box);
+                if (Math.Abs(at.Y - from.Y) < SystemParameters.MinimumVerticalDragDistance && Math.Abs(at.X - from.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+                pressed = null;
+                DragDrop.DoDragDrop(box, new DataObject(DragFormat, $"{project.Id}|{node.Id}"), DragDropEffects.Move);
+            };
         _boxes.Add((node.Id, box, cell));
         return box;
     }

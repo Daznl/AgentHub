@@ -35,6 +35,35 @@ public sealed class WaitArrows : FrameworkElement
         InvalidateVisual();
     }
 
+    private (int Row, int Lane, string Text)? _drop;
+    private static readonly Brush DropBrush = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2F, 0xD4, 0xF5)));
+    private static readonly Brush DropText = Frozen(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x06, 0x1A, 0x22)));
+
+    /// <summary>While a box is dragged: a line across its column where it would land, with the date it would get. Null hides it.</summary>
+    public void ShowDrop((int Row, int Lane, string Text)? drop)
+    {
+        if (_drop == drop) return;
+        _drop = drop;
+        InvalidateVisual();
+    }
+
+    private void DrawDrop(DrawingContext dc)
+    {
+        if (_drop is not { } d || d.Lane >= _layout.Lanes.Count || d.Row >= _layout.Rows.Count) return;
+        var laneX = ProjectRootRow.DateWidth + _layout.Lanes.Take(d.Lane).Sum(ProjectRootRow.LaneWidth);
+        var y = (d.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2) * _zoom - _top;
+        var x1 = (laneX + ProjectRootRow.BoxLeft(0)) * _zoom - _left;
+        var x2 = (laneX + ProjectRootRow.BoxRight(_layout.Lanes[d.Lane])) * _zoom - _left;
+        var pen = new Pen(DropBrush, 2) { DashStyle = DashStyles.Dash };
+        pen.Freeze();
+        dc.DrawLine(pen, new Point(x1, y), new Point(x2, y));
+        var text = new FormattedText(d.Text, System.Globalization.CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
+            new Typeface("Segoe UI Semibold"), 11, DropText, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var pill = new Rect(x2 - text.Width - 14, y - 9, text.Width + 12, 18);
+        dc.DrawRoundedRectangle(DropBrush, null, pill, 4, 4);
+        dc.DrawText(text, new Point(pill.X + 6, pill.Y + (18 - text.Height) / 2));
+    }
+
     /// <summary>One arrow's ends, in the list's content coordinates (before scrolling), or null when either end is hidden or both share a box.</summary>
     public static (Point From, Point To, ArrowWay Way, bool Open)? Route(RootLayout layout, PlanNode from, PlanNode to)
     {
@@ -90,6 +119,7 @@ public sealed class WaitArrows : FrameworkElement
             dc.DrawGeometry(brush, null, Head(c2, b, Math.Max(0.8, _zoom)));
             dc.Pop();
         }
+        DrawDrop(dc);
         dc.Pop();
     }
 

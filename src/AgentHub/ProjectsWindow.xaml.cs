@@ -15,6 +15,8 @@ using TextBox = System.Windows.Controls.TextBox;
 using Button = System.Windows.Controls.Button;
 using Cursors = System.Windows.Input.Cursors;
 using Point = System.Windows.Point;
+using DragEventArgs = System.Windows.DragEventArgs;
+using DragDropEffects = System.Windows.DragDropEffects;
 
 namespace AgentHub;
 
@@ -731,6 +733,65 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     {
         if (RootList.Items.Count > 0) RootList.ScrollIntoView(RootList.Items[^1]);
     }
+
+    // ---- Dragging a task up or down its column -----------------------------------------------------------------
+
+    /// <summary>The dragged node, where it is now, and the row under the mouse; null when the drag is not one of ours.</summary>
+    private (PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Lane, int Row)? DragTarget(DragEventArgs e)
+    {
+        if (e.Data.GetData(ProjectRootRow.DragFormat) is not string key || key.Split('|') is not [var projectId, var nodeId]) return null;
+        if (_store.Get(projectId) is not { } project || project.Find(nodeId) is not { } found || _layout.Find(nodeId) is not { } at) return null;
+        if (FindScroller() is not { } scroller || _layout.Rows.Count == 0) return null;
+        var y = e.GetPosition(RootList).Y;
+        var row = (int)Math.Floor((scroller.VerticalOffset + y) / (ProjectRootRow.RowHeight * _zoom));
+        return (project, found.Node, found.Parent, at.Row, at.Lane, Math.Clamp(row, 0, _layout.Rows.Count - 1));
+    }
+
+    private void RootList_DragOver(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (DragTarget(e) is not { } t)
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        e.Effects = DragDropEffects.Move;
+        // Near the top or bottom edge the list scrolls, so a box can travel further than the screen.
+        if (FindScroller() is { } scroller)
+        {
+            var y = e.GetPosition(RootList).Y;
+            if (y < 30) scroller.ScrollToVerticalOffset(scroller.VerticalOffset - 12);
+            else if (y > scroller.ViewportHeight - 30) scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 12);
+        }
+        if (t.Row == t.FromRow)
+        {
+            Arrows.ShowDrop(null);
+            return;
+        }
+        var when = DropStart(t.Parent, PlanMoves.DropTime(_layout, t.Row, t.Row > t.FromRow));
+        Arrows.ShowDrop((t.Row, t.Lane, Format(when)));
+    }
+
+    private void RootList_DragLeave(object sender, DragEventArgs e) => Arrows.ShowDrop(null);
+
+    private void RootList_Drop(object sender, DragEventArgs e)
+    {
+        Arrows.ShowDrop(null);
+        e.Handled = true;
+        if (DragTarget(e) is not { } t || t.Row == t.FromRow) return;
+        var target = PlanMoves.DropTime(_layout, t.Row, t.Row > t.FromRow);
+        DateTimeOffset got = default;
+        var under = t.Node.SelfAndDescendants().Count() - 1;
+        ChangeNode(t.Project.Id, t.Node.Id, (_, n, parent) => got = PlanMoves.Move(n, parent, target));
+        StatusText.Text = $"“{Short(t.Node.Title, 50)}” now starts {Format(got)}"
+                          + (under > 0 ? $", with the {under} under it moved by as much" : "")
+                          + (got > target ? $": not before “{Short(t.Parent?.Title ?? "", 40)}”, which it is part of." : ".");
+        _selected = (t.Project.Id, t.Node.Id);
+        Rebuild(reveal: t.Node.Id);
+    }
+
+    /// <summary>The start a drop would give, not before the parent.</summary>
+    private static DateTimeOffset DropStart(PlanNode? parent, DateTimeOffset when) => parent is not null && when < parent.Created ? parent.Created : when;
 
     // ---- Zoom and which project states show, kept between openings -------------------------------------------
 
