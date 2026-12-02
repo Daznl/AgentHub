@@ -8,17 +8,17 @@ using Point = System.Windows.Point;
 namespace AgentHub.Controls;
 
 /// <summary>
-/// The fill of a box by its <see cref="TaskState"/>: red when it waits, orange when active, gold when complete, each a
+/// The fill of a box by its <see cref="TaskState"/>: red when it waits, green when active, gold when complete, each a
 /// little metallic (a light band at the top, a darker one through the middle). Gold is the brightest and shiniest, so a
 /// year of finished work reads as a sea of gold; red is the dullest.
 /// </summary>
 public static class TaskPaint
 {
     private static readonly Brush GoldFill = Metal("#FFF1B8", "#E9C054", "#C3911F", "#E2B443");
-    private static readonly Brush ActiveFill = Metal("#EFA463", "#D47A33", "#B45E1E", "#C8702C");
+    private static readonly Brush ActiveFill = Metal("#A8E6BD", "#4FB37E", "#2F8A5A", "#3F9D6A");
     private static readonly Brush WaitingFill = Metal("#B5504B", "#9A302C", "#7F2220", "#8E2A26");
 
-    private static readonly Brush DarkText = Solid("#2A1A04"), CopperText = Solid("#241104"), LightText = Solid("#FFF1EE");
+    private static readonly Brush DarkText = Solid("#2A1A04"), GreenText = Solid("#05200F"), LightText = Solid("#FFF1EE");
 
     /// <summary>The colour of a link that still holds a task up, and of one whose task is now free.</summary>
     public static readonly Brush ArrowOpen = Solid("#FF6B5E"), ArrowDone = Solid("#E9C054");
@@ -30,12 +30,12 @@ public static class TaskPaint
         _ => ActiveFill,
     };
 
-    /// <summary>Text on the fill: dark on gold and orange, light on red.</summary>
+    /// <summary>Text on the fill: dark on gold and green, light on red.</summary>
     public static Brush Ink(TaskState state) => state switch
     {
         TaskState.Complete => DarkText,
         TaskState.Waiting => LightText,
-        _ => CopperText,
+        _ => GreenText,
     };
 
     public static string Name(TaskState state) => state switch
