@@ -231,6 +231,41 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Moving_a_task_takes_its_sub_tasks_along_keeps_done_dates_and_never_goes_before_its_parent()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 10));
+        var sub = task.AddChild("Sub", At(1, 12));
+        sub.Done = At(1, 13);
+
+        Assert.Equal(At(1, 20), PlanMoves.Move(task, p, At(1, 20)));
+        Assert.Equal(At(1, 22), sub.Created);
+        Assert.Equal(At(1, 13), sub.Done);
+
+        // Not before what it is part of: the project for a task, the task for a sub-task.
+        Assert.Equal(p.Created, PlanMoves.Move(task, p, p.Created.AddDays(-30)));
+        Assert.Equal(task.Created, PlanMoves.Move(sub, task, task.Created.AddDays(-5)));
+    }
+
+    [Fact]
+    public void A_drop_lands_after_what_is_on_the_row_when_dragged_down_and_before_it_when_dragged_up()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        var b = p.AddChild("B", At(1, 3));
+        var c = p.AddChild("C", At(1, 4));
+        var layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        var rowOfB = layout.Find(b.Id)!.Value.Row;
+
+        PlanMoves.Move(a, p, PlanMoves.DropTime(layout, rowOfB, fromAbove: true));
+        Assert.Equal(["B", "A", "C"], ProjectRoots.Ordered(p).Select(n => n.Title));
+
+        layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        PlanMoves.Move(c, p, PlanMoves.DropTime(layout, layout.Find(b.Id)!.Value.Row, fromAbove: false));
+        Assert.Equal(["C", "B", "A"], ProjectRoots.Ordered(p).Select(n => n.Title));
+    }
+
+    [Fact]
     public void A_link_to_a_deleted_task_is_ignored()
     {
         var p = Project("P");

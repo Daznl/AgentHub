@@ -171,3 +171,27 @@ public sealed class StateMap
         return false;
     }
 }
+
+/// <summary>Moving a task on the time line: dragging it up or down its column changes when it started.</summary>
+public static class PlanMoves
+{
+    /// <summary>
+    /// Moves the node and everything under it by the same amount so that it starts at <paramref name="when"/>, never before
+    /// its parent (a task cannot start before what it is part of). Done dates stay: they record when the work was finished.
+    /// Returns the start it got.
+    /// </summary>
+    public static DateTimeOffset Move(PlanNode node, PlanNode? parent, DateTimeOffset when)
+    {
+        if (parent is not null && when < parent.Created) when = parent.Created;
+        var by = when - node.Created;
+        foreach (var n in node.SelfAndDescendants()) n.Created += by;
+        return when;
+    }
+
+    /// <summary>
+    /// The start a box dropped on <paramref name="row"/> gets: that row's time, a second later when it came from above (so it
+    /// lands after what is there) or a second earlier when it came from below (so it lands before).
+    /// </summary>
+    public static DateTimeOffset DropTime(RootLayout layout, int row, bool fromAbove) =>
+        layout.Rows[row].Time.AddSeconds(fromAbove ? 1 : -1);
+}

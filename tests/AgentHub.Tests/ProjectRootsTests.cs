@@ -533,6 +533,8 @@ public class ProjectRootsTests : IDisposable
             var list = FindChild<ListBox>(content)!;
             var raptor = store.Projects.First(p => p.Title == "Raptor");
             window.Select(raptor, raptor.SelfAndDescendants().First(n => n.Title == "Load to Snowflake"));
+            // A box being dragged: the line where it would land, with the start it would get.
+            FindChild<WaitArrows>(content)!.ShowDrop((9, 0, "2026-02-18 09:00"));
             if (FindChild<ScrollViewer>(list) is { } scroller) scroller.ScrollToEnd();
         }, save: "projects-window.png");
 
