@@ -58,27 +58,17 @@
             </Setter>
         </Style>
 
-        <!-- A row of the roots: no WPF selection blue; a quiet band on hover, an accent edge when selected -->
+        <!-- A row: nothing of WPF's row selection; the boxes in it are what gets selected -->
         <Style x:Key="RootItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Focusable" Value="False" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Band" Background="Transparent" BorderThickness="2,0,0,0" BorderBrush="Transparent">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Band" Property="Background" Value="#0F1826" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Band" Property="Background" Value="#122236" />
-                                <Setter TargetName="Band" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        <ContentPresenter />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -107,16 +97,16 @@
                           ToolTip="Which projects to draw: the active ones, all of them (archived too), or one" />
                 <Button x:Name="ImportReposBtn" Click="ImportRepos_Click" Content="⬇ Repositories" Margin="0,0,8,0" Padding="10,6" FontSize="12"
                         ToolTip="Make a project for every registered repository and a task for every coding session in it, summarised by Claude Code from your prompts and the start of each answer. Its TODO.md tasks come too. Nothing from GitHub. Again later adds only new sessions." />
-                <Button Click="CollapseAll_Click" Content="⊟ Close all" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Close every project: one row each, with what is under it counted" />
+                <Button Click="CollapseAll_Click" Content="⊟ Close all" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Close every project: one box each, with what is under it counted" />
                 <Button Click="ExpandAll_Click" Content="⊞ Open all" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Open everything" />
-                <Button Click="Now_Click" Content="⤓ Now" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Scroll to the bottom: the newest project" />
+                <Button Click="Now_Click" Content="⤓ Now" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Scroll to the bottom: the latest work" />
                 <Button Click="NewProject_Click" Content="➕ New project" Margin="0" Padding="12,6" FontSize="12" FontWeight="SemiBold" Background="#0E7490"
                         ToolTip="Start a new project: type the project's name in the box at the bottom" />
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="🌳 Projects" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock x:Name="SummaryText" Margin="0,3,0,0" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"
-                           Text="Each project is its own block. Tasks sit under it, sub-tasks under them, and each gets a tick when done. Oldest at the top, now at the bottom." />
+                           Text="Each project has its own column. Its tasks go down beneath it, on the day they started, sub-tasks under them. Oldest at the top, now at the bottom." />
             </StackPanel>
         </DockPanel>
 
@@ -130,19 +120,27 @@
             <!-- The roots -->
             <Border Background="#0A111B" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6">
                 <Grid>
-                    <ListBox x:Name="RootList" Background="Transparent" BorderThickness="0" Padding="0,4"
-                             ItemContainerStyle="{StaticResource RootItem}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- The project names over their columns; scrolls sideways with the list -->
+                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,4,0,0">
+                        <ScrollViewer x:Name="HeaderScroller" Margin="112,0,0,0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" />
+                    </Border>
+                    <ListBox x:Name="RootList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,0,0,4"
+                             ItemContainerStyle="{StaticResource RootItem}" Focusable="True"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="RootList_ScrollChanged"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                             SelectionMode="Single" SelectionChanged="RootList_SelectionChanged" KeyDown="RootList_KeyDown" MouseDoubleClick="RootList_MouseDoubleClick"
-                             AutomationProperties.Name="Project roots">
+                             PreviewKeyDown="RootList_KeyDown"
+                             AutomationProperties.Name="Projects">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <controls:ProjectRootRow />
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <StackPanel x:Name="EmptyHint" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                    <StackPanel x:Name="EmptyHint" Grid.Row="1" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                         <TextBlock Text="No projects yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
                                    Text="Type a project's name in the box below and press Enter. Select it, then add tasks under it; select a task to add sub-tasks. Tick them off as you go, and over the months each project shows what you did and when." />
@@ -154,7 +152,7 @@
             <Border Grid.Column="2" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
                 <Grid>
                     <TextBlock x:Name="NoSelectionText" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
-                               Text="Select a row to see and change it: its name, notes, dates, and for a project its folder." />
+                               Text="Click a box to see and change it: its name, notes, dates, and for a project its folder." />
                     <ScrollViewer x:Name="DetailsPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="KindText" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="Bold" />

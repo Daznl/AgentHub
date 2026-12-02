@@ -1,32 +1,29 @@
 namespace AgentHub.Services.Projects;
 
-public enum RootRowKind
-{
-    /// <summary>A project, task or sub-task: the row with its box.</summary>
-    Node,
-    /// <summary>Space between two projects.</summary>
-    Gap,
-}
-
-/// <summary>What the tree draws in one ancestor's column of a row.</summary>
+/// <summary>What the tree draws in one ancestor's column of a cell.</summary>
 public enum GuideKind
 {
     /// <summary>Nothing: that ancestor has no more children below.</summary>
     None,
     /// <summary>│ An ancestor's line passing on to a later child.</summary>
     Through,
-    /// <summary>├ The parent's line, branching to this row and going on to a later sibling.</summary>
+    /// <summary>├ The parent's line, branching to this node and going on to a later sibling.</summary>
     Tee,
-    /// <summary>└ The parent's line, branching to this row, its last child.</summary>
+    /// <summary>└ The parent's line, branching to this node, its last child.</summary>
     Elbow,
 }
 
-public sealed class RootRow
+/// <summary>
+/// One project's share of one row: a node (project, task or sub-task) with its box, or, on a row where the project has
+/// nothing, the lines passing down to its next node (<see cref="Node"/> null, <see cref="Guides"/> only
+/// <see cref="GuideKind.Through"/> and <see cref="GuideKind.None"/>).
+/// </summary>
+public sealed class RootCell
 {
-    public required RootRowKind Kind { get; init; }
     public PlanNode? Node { get; init; }
-    public PlanNode? Project { get; init; }
+    public required PlanNode Project { get; init; }
     public PlanNode? Parent { get; init; }
+    /// <summary>When it started, or, when an earlier node of its project's outline started later, that one's time.</summary>
     public DateTimeOffset Time { get; init; }
     /// <summary>0 for a project, 1 for its tasks, and so on: the column its node sits in.</summary>
     public int Depth { get; init; }
@@ -40,25 +37,49 @@ public sealed class RootRow
     public bool ChildrenBelow { get; init; }
     /// <summary>One entry per ancestor column, 0 to <see cref="Depth"/> − 1.</summary>
     public IReadOnlyList<GuideKind> Guides { get; init; } = [];
-    /// <summary>Its date differs from the row above, so the date shows beside it.</summary>
-    public bool FirstOfDay { get; set; }
+    public bool IsPass => Node is null;
 }
+
+/// <summary>One row of the window: a cell per project column (null where that project has not started or has ended).</summary>
+public sealed class RootRow
+{
+    public required IReadOnlyList<RootCell?> Cells { get; init; }
+    /// <summary>The earliest start among the row's nodes.</summary>
+    public DateTimeOffset Time { get; init; }
+    /// <summary>The first row of its day: the day shows beside it.</summary>
+    public bool FirstOfDay { get; init; }
+}
+
+/// <summary>A project's column: its colour and how many tree columns it needs (its deepest shown level + 1).</summary>
+public sealed record ProjectLane(PlanNode Project, int ColourIndex, int Columns);
 
 public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArchived = false, string? OnlyProject = null);
 
-public sealed record RootLayout(IReadOnlyList<RootRow> Rows, int Columns);
+public sealed record RootLayout(IReadOnlyList<RootRow> Rows, IReadOnlyList<ProjectLane> Lanes)
+{
+    /// <summary>The row and column holding a node, or null when it is not shown.</summary>
+    public (int Row, int Lane)? Find(string nodeId)
+    {
+        for (var r = 0; r < Rows.Count; r++)
+            for (var l = 0; l < Rows[r].Cells.Count; l++)
+                if (Rows[r].Cells[l]?.Node?.Id == nodeId) return (r, l);
+        return null;
+    }
+}
 
 /// <summary>
-/// Lays the projects out as an outline, each in its own block: a project, then each of its tasks in the order they were
-/// started, each followed straight away by its own sub-tasks, so no project or task ever crosses another. Lines run from a
-/// parent down its column to each child (├, and └ for the last); the date on the left is when each one started. Projects
-/// follow one another, oldest first, with a gap between. Closing a node hides everything under it.
+/// Lays the projects out side by side on one time line: every project has its own column, oldest project on the left, and
+/// the dates run down the left, oldest at the top. Inside its column a project is an outline: each task directly under
+/// its parent, each followed straight away by its own sub-tasks, lines from a parent down to each child (├, └ for the
+/// last), so nothing ever crosses. Each node sits on the day it started; projects busy on the same day share that day's
+/// rows. Closing a node hides everything under it.
 /// </summary>
 public static class ProjectRoots
 {
     public static RootLayout Build(IEnumerable<PlanNode> projects, RootOptions options)
     {
-        var rows = new List<RootRow>();
+        var lanes = new List<ProjectLane>();
+        var outlines = new List<List<RootCell>>();
         var colour = 0;
         foreach (var project in projects.OrderBy(p => p.Created).ThenBy(p => p.Id, StringComparer.Ordinal))
         {
@@ -66,37 +87,96 @@ public static class ProjectRoots
             var c = colour++;
             if (project.Archived && !options.IncludeArchived) continue;
             if (options.OnlyProject is { } only && project.Id != only) continue;
-            if (rows.Count > 0) rows.Add(new RootRow { Kind = RootRowKind.Gap });
-            Visit(project, project, null, [], c, options.Collapsed, rows);
+            var cells = new List<RootCell>();
+            Visit(project, project, null, [], c, options.Collapsed, cells);
+            // The outline's order wins over the dates: a node never sits above the one before it in its column.
+            var floor = DateTimeOffset.MinValue;
+            for (var i = 0; i < cells.Count; i++)
+            {
+                if (cells[i].Time < floor) cells[i] = With(cells[i], floor);
+                floor = cells[i].Time;
+            }
+            lanes.Add(new ProjectLane(project, c, cells.Max(x => x.Depth) + 1));
+            outlines.Add(cells);
         }
 
-        DateOnly? day = null;
-        foreach (var row in rows)
+        // Each day takes as many rows as its busiest project needs; every project fills that day's rows from the top.
+        var slots = new List<(DateOnly Day, int Lane, int Index)>();
+        for (var l = 0; l < outlines.Count; l++)
+            for (var i = 0; i < outlines[l].Count; i++)
+                slots.Add((Day(outlines[l][i].Time), l, i));
+        var grid = new List<RootCell?[]>();
+        var firstOfDay = new List<bool>();
+        var at = new List<int>[outlines.Count];
+        for (var l = 0; l < outlines.Count; l++) at[l] = [];
+        foreach (var day in slots.GroupBy(s => s.Day).OrderBy(g => g.Key))
         {
-            if (row.Kind != RootRowKind.Node) { day = null; continue; }
-            var d = DateOnly.FromDateTime(row.Time.ToLocalTime().DateTime);
-            row.FirstOfDay = day != d;
-            day = d;
+            var start = grid.Count;
+            var height = day.GroupBy(s => s.Lane).Max(g => g.Count());
+            for (var k = 0; k < height; k++)
+            {
+                grid.Add(new RootCell?[outlines.Count]);
+                firstOfDay.Add(k == 0);
+            }
+            foreach (var lane in day.GroupBy(s => s.Lane))
+            {
+                var k = 0;
+                foreach (var s in lane.OrderBy(s => s.Index))
+                {
+                    grid[start + k][s.Lane] = outlines[s.Lane][s.Index];
+                    at[s.Lane].Add(start + k);
+                    k++;
+                }
+            }
         }
-        var columns = rows.Count == 0 ? 0 : rows.Max(r => r.Depth) + 1;
-        return new RootLayout(rows, columns);
+
+        // Between two nodes of a column, the lines that reach the lower one pass through the rows in between.
+        for (var l = 0; l < outlines.Count; l++)
+            for (var i = 1; i < at[l].Count; i++)
+            {
+                var next = outlines[l][i];
+                var pass = new RootCell
+                {
+                    Project = next.Project,
+                    ColourIndex = next.ColourIndex,
+                    Depth = next.Guides.Count,
+                    Guides = next.Guides.Select(g => g == GuideKind.None ? GuideKind.None : GuideKind.Through).ToArray(),
+                };
+                for (var r = at[l][i - 1] + 1; r < at[l][i]; r++) grid[r][l] = pass;
+            }
+
+        var rows = grid.Select((cells, r) => new RootRow
+        {
+            Cells = cells,
+            Time = cells.Where(c => c is { IsPass: false }).Min(c => c!.Time),
+            FirstOfDay = firstOfDay[r],
+        }).ToList();
+        return new RootLayout(rows, lanes);
     }
+
+    private static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(t.ToLocalTime().DateTime);
+
+    private static RootCell With(RootCell c, DateTimeOffset time) => new()
+    {
+        Node = c.Node, Project = c.Project, Parent = c.Parent, Time = time, Depth = c.Depth, ColourIndex = c.ColourIndex,
+        HasChildren = c.HasChildren, Collapsed = c.Collapsed, HiddenCount = c.HiddenCount, HiddenDone = c.HiddenDone,
+        ChildrenBelow = c.ChildrenBelow, Guides = c.Guides,
+    };
 
     /// <summary>Children in the order they were started; the list order breaks ties.</summary>
     public static IEnumerable<PlanNode> Ordered(PlanNode node) =>
         node.Children.Select((c, i) => (c, i)).OrderBy(p => p.c.Created).ThenBy(p => p.i).Select(p => p.c);
 
     /// <param name="more">For each ancestor column: whether that ancestor has children after the path being drawn.</param>
-    private static void Visit(PlanNode node, PlanNode project, PlanNode? parent, List<bool> more, int colour, IReadOnlySet<string> collapsed, List<RootRow> rows)
+    private static void Visit(PlanNode node, PlanNode project, PlanNode? parent, List<bool> more, int colour, IReadOnlySet<string> collapsed, List<RootCell> cells)
     {
         var depth = more.Count;
         var closed = node.Children.Count > 0 && collapsed.Contains(node.Id);
         var guides = new GuideKind[depth];
         for (var k = 0; k < depth; k++)
             guides[k] = k == depth - 1 ? (more[k] ? GuideKind.Tee : GuideKind.Elbow) : more[k] ? GuideKind.Through : GuideKind.None;
-        rows.Add(new RootRow
+        cells.Add(new RootCell
         {
-            Kind = RootRowKind.Node,
             Node = node,
             Project = project,
             Parent = parent,
@@ -113,6 +193,6 @@ public static class ProjectRoots
         if (closed) return;
         var children = Ordered(node).ToList();
         for (var i = 0; i < children.Count; i++)
-            Visit(children[i], project, node, [.. more, i < children.Count - 1], colour, collapsed, rows);
+            Visit(children[i], project, node, [.. more, i < children.Count - 1], colour, collapsed, cells);
     }
 }

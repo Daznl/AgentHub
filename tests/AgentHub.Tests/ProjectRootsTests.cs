@@ -105,33 +105,76 @@ public class ProjectRootsTests : IDisposable
     private static RootLayout Build(IEnumerable<PlanNode> projects, IReadOnlySet<string>? collapsed = null, bool all = false) =>
         ProjectRoots.Build(projects, new RootOptions(collapsed ?? None, IncludeArchived: all));
 
-    /// <summary>A row as an outline line: indent by depth, the guides drawn as │ ├ └, gaps as "--".</summary>
-    private static string Describe(RootRow r) => r.Kind == RootRowKind.Gap ? "--"
-        : string.Concat(r.Guides.Select(g => g switch { GuideKind.Through => "│", GuideKind.Tee => "├", GuideKind.Elbow => "└", _ => " " })) + r.Node!.Title;
+    /// <summary>A cell as outline text: the guides drawn as │ ├ └, then the title; a pass as its lines only; nothing as ".".</summary>
+    private static string Describe(RootCell? c) => c is null ? "."
+        : string.Concat(c.Guides.Select(g => g switch { GuideKind.Through => "│", GuideKind.Tee => "├", GuideKind.Elbow => "└", _ => " " })) + (c.Node?.Title ?? "");
+
+    /// <summary>Each row as its cells, one per project column, joined by " | ".</summary>
+    private static List<string> Describe(RootLayout layout) => layout.Rows.Select(r => string.Join(" | ", r.Cells.Select(Describe))).ToList();
 
     [Fact]
-    public void Each_project_is_its_own_block_with_every_task_followed_by_its_sub_tasks()
+    public void Each_project_has_its_own_column_and_its_tasks_go_down_beneath_it()
     {
         var p = Project("Raptor", At(1, 5));
         var api = p.AddChild("API", At(1, 6));
         p.AddChild("UI", At(1, 8));
-        // A sub-task started after UI still sits under API, not after UI.
+        // A sub-task started after UI still sits under API, and UI moves down to follow it.
         api.AddChild("Auth", At(1, 20));
-        api.AddChild("Logging", At(1, 21)).AddChild("Format", At(1, 22));
-        var other = Project("Other", At(1, 7));
+        var other = Project("Other", At(1, 6));
         other.AddChild("Only task", At(1, 9));
 
         var layout = Build([other, p]);
+        Assert.Equal(["Raptor", "Other"], layout.Lanes.Select(l => l.Project.Title));
+        Assert.Equal([3, 2], layout.Lanes.Select(l => l.Columns));
         Assert.Equal(
-            ["Raptor", "├API", "│├Auth", "│└Logging", "│ └Format", "└UI", "--", "Other", "└Only task"],
-            layout.Rows.Select(Describe));
-        Assert.Equal(4, layout.Columns);
-        var rows = layout.Rows.Where(r => r.Node is not null).ToDictionary(r => r.Node!.Title);
-        Assert.True(rows["API"].ChildrenBelow);
-        Assert.False(rows["UI"].ChildrenBelow);
-        Assert.Same(api, rows["Auth"].Parent);
-        Assert.Same(p, rows["Format"].Project);
-        Assert.Equal(At(1, 20), rows["Auth"].Time);
+        [
+            "Raptor | .",
+            "├API | Other",
+            "││ | └Only task",
+            "│└Auth | .",
+            "└UI | .",
+        ], Describe(layout));
+        Assert.Equal([true, true, true, true, false], layout.Rows.Select(r => r.FirstOfDay));
+        var ui = layout.Rows[4].Cells[0]!;
+        Assert.Equal(At(1, 20), ui.Time);
+        Assert.Same(p, ui.Parent);
+        Assert.Same(api, layout.Rows[3].Cells[0]!.Parent);
+        Assert.True(layout.Rows[2].Cells[0]!.IsPass);
+    }
+
+    [Fact]
+    public void Projects_busy_on_the_same_day_share_its_rows_from_the_top()
+    {
+        var a = Project("A", At(1, 1, 8));
+        a.AddChild("A1", At(1, 1, 9));
+        a.AddChild("A2", At(1, 1, 10));
+        var b = Project("B", At(1, 1, 11));
+
+        var layout = Build([a, b]);
+        Assert.Equal(["A | B", "├A1 | .", "└A2 | ."], Describe(layout));
+        Assert.Equal(At(1, 1, 8), layout.Rows[0].Time);
+        Assert.Equal([true, false, false], layout.Rows.Select(r => r.FirstOfDay));
+    }
+
+    [Fact]
+    public void Lines_pass_down_through_the_rows_between_a_parent_and_its_next_child()
+    {
+        var p = Project("P", At(1, 1));
+        var task = p.AddChild("Task", At(1, 2));
+        task.AddChild("Step", At(1, 5));
+        p.AddChild("Next", At(1, 6));
+        var q = Project("Q", At(1, 3));
+        q.AddChild("Q1", At(1, 4));
+
+        Assert.Equal(
+        [
+            "P | .",
+            "├Task | .",
+            "││ | Q",
+            "││ | └Q1",
+            "│└Step | .",
+            "└Next | .",
+        ], Describe(Build([p, q])));
     }
 
     [Fact]
@@ -143,7 +186,7 @@ public class ProjectRootsTests : IDisposable
         p.AddChild("Same time A", At(2, 3));
         p.AddChild("Same time B", At(2, 3));
 
-        Assert.Equal(["P", "├Earlier than the project", "├Same time A", "├Same time B", "└Later"], Build([p]).Rows.Select(Describe));
+        Assert.Equal(["P", "├Earlier than the project", "├Same time A", "├Same time B", "└Later"], Describe(Build([p])));
     }
 
     [Fact]
@@ -154,25 +197,11 @@ public class ProjectRootsTests : IDisposable
         task.AddChild("Step", At(1, 2)).Done = At(1, 3);
         task.Done = At(3, 1);
 
-        var layout = Build([p]);
-        Assert.Equal(["P", "└Task", " └Step"], layout.Rows.Select(Describe));
-        Assert.All(layout.Rows, r => Assert.Equal(r.Node!.Created, r.Time));
+        Assert.Equal(["P", "└Task", " └Step"], Describe(Build([p])));
     }
 
     [Fact]
-    public void The_date_shows_on_the_first_row_of_each_day_and_again_after_a_gap()
-    {
-        var p = Project("P", At(1, 1, 9));
-        p.AddChild("Same day", At(1, 1, 11));
-        p.AddChild("Next day", At(1, 2, 9));
-        var q = Project("Q", At(1, 2, 10));
-
-        var rows = Build([p, q]).Rows;
-        Assert.Equal([true, false, true, false, true], rows.Select(r => r.FirstOfDay));
-    }
-
-    [Fact]
-    public void Closing_a_row_hides_what_is_under_it_and_counts_it()
+    public void Closing_a_box_hides_what_is_under_it_and_counts_it()
     {
         var p = Project("P", At(1, 1));
         var task = p.AddChild("Task", At(1, 2));
@@ -181,14 +210,26 @@ public class ProjectRootsTests : IDisposable
         p.AddChild("Next", At(1, 7));
 
         var layout = Build([p], new HashSet<string> { task.Id });
-        Assert.Equal(["P", "├Task", "└Next"], layout.Rows.Select(Describe));
-        var row = layout.Rows[1];
-        Assert.True(row.Collapsed);
-        Assert.True(row.HasChildren);
-        Assert.False(row.ChildrenBelow);
-        Assert.Equal(3, row.HiddenCount);
-        Assert.Equal(1, row.HiddenDone);
-        Assert.Equal(2, layout.Columns);
+        Assert.Equal(["P", "├Task", "└Next"], Describe(layout));
+        var cell = layout.Rows[1].Cells[0]!;
+        Assert.True(cell.Collapsed);
+        Assert.True(cell.HasChildren);
+        Assert.False(cell.ChildrenBelow);
+        Assert.Equal(3, cell.HiddenCount);
+        Assert.Equal(1, cell.HiddenDone);
+        Assert.Equal(2, layout.Lanes[0].Columns);
+    }
+
+    [Fact]
+    public void A_node_is_found_by_its_row_and_column()
+    {
+        var p = Project("P", At(1, 1));
+        var q = Project("Q", At(1, 2));
+        var task = q.AddChild("Task", At(1, 3));
+
+        var layout = Build([p, q]);
+        Assert.Equal((2, 1), layout.Find(task.Id));
+        Assert.Null(layout.Find("missing"));
     }
 
     [Fact]
@@ -199,12 +240,12 @@ public class ProjectRootsTests : IDisposable
         var current = Project("Current", At(1, 2));
 
         var active = Build([old, current]);
-        Assert.DoesNotContain(active.Rows, r => r.Project == old);
-        Assert.DoesNotContain(active.Rows, r => r.Kind == RootRowKind.Gap);
+        Assert.Equal(["Current"], active.Lanes.Select(l => l.Project.Title));
         var all = Build([old, current], all: true);
-        Assert.Contains(all.Rows, r => r.Project == old);
-        Assert.Equal(1, active.Rows.First(r => r.Project == current).ColourIndex);
-        Assert.Equal(1, all.Rows.First(r => r.Project == current).ColourIndex);
+        Assert.Equal(["Old", "Current"], all.Lanes.Select(l => l.Project.Title));
+        Assert.Equal(1, active.Lanes[0].ColourIndex);
+        Assert.Equal(1, all.Lanes[1].ColourIndex);
+        Assert.Equal(1, active.Rows[0].Cells[0]!.ColourIndex);
     }
 
     [Fact]
@@ -212,8 +253,9 @@ public class ProjectRootsTests : IDisposable
     {
         var layout = Build([]);
         Assert.Empty(layout.Rows);
-        Assert.Equal(0, layout.Columns);
+        Assert.Empty(layout.Lanes);
     }
+
 
     // ---- TODO.md import ----------------------------------------------------------------------------------------
 
@@ -403,7 +445,7 @@ public class ProjectRootsTests : IDisposable
             var layout = ProjectRoots.Build(store.Projects, new RootOptions(None, IncludeArchived: true));
             var panel = new StackPanel { Width = 1000, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
             panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
-            foreach (var row in layout.Rows.TakeLast(50)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Columns, new StubHost()) });
+            foreach (var row in layout.Rows.TakeLast(50)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout, new StubHost()) });
             Render(panel, "session-tasks-real.png");
         });
     }
@@ -442,9 +484,9 @@ public class ProjectRootsTests : IDisposable
     {
         var layout = ProjectRoots.Build(Sample(), new RootOptions(None, IncludeArchived: true));
         var host = new StubHost();
-        var panel = new StackPanel { Width = 900, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
+        var panel = new StackPanel { Width = 1300, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
         panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
-        foreach (var row in layout.Rows) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Columns, host) });
+        foreach (var row in layout.Rows) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout, host) });
         var pixels = Render(panel, "project-roots-rows.png");
 
         // Projects take the Timeline's branch colours in the order they were started: Site visit, Raptor, AgentHub.
@@ -479,13 +521,17 @@ public class ProjectRootsTests : IDisposable
         Render(frame, null, settle: () =>
         {
             var list = FindChild<ListBox>(content)!;
-            list.SelectedIndex = 3;
+            var raptor = store.Projects.First(p => p.Title == "Raptor");
+            window.Select(raptor, raptor.SelfAndDescendants().First(n => n.Title == "Load to Snowflake"));
             if (FindChild<ScrollViewer>(list) is { } scroller) scroller.ScrollToEnd();
         }, save: "projects-window.png");
     });
 
     private sealed class StubHost : IProjectRowHost
     {
+        public string? SelectedNode { get; set; }
+        public void Select(PlanNode project, PlanNode node) => SelectedNode = node.Id;
+        public void Edit(PlanNode project, PlanNode node) => SelectedNode = node.Id;
         public void ToggleCollapsed(PlanNode node) { }
         public void SetDone(PlanNode project, PlanNode node, bool done) { }
         public void AddUnder(PlanNode project, PlanNode node) { }

@@ -33,6 +33,10 @@ Merged as pull request 36, deployed (`9224cd2`). The owner said projects and tas
 
 **Branch `feature/project-outline`:** `ProjectRoots` is now an outline: each project a block (gap row between), each task followed straight away by its sub-tasks, guides ├ │ └ per ancestor column, boxes indented by depth. Gone: lanes, month and Now rows, ✓ rows and shared tick rows; the done date sits in the box. **⤓ Now** stays, scrolling to the newest project at the bottom. Pictures: `C:\data\agenthub\renders\project-roots-rows.png`, `projects-window.png`.
 
+Merged as pull request 37, deployed (`e4d140d`). The owner: "much better", but projects should not be lined up one under another; each gets its own position across, its tasks moving downwards. Chose a shared time axis over independent columns.
+
+**Branch `feature/project-columns`:** a column per project (swim lanes), one date axis down the left; each node on the row of its start day, same-day work of several projects sharing rows; pass cells keep a column's lines unbroken across rows where it has nothing. Boxes are selected by click (no list-row selection), ↑ / ↓ step within a project, a header of project names scrolls sideways with the list while the dates stay put. Pictures: `C:\data\agenthub\renders\project-roots-rows.png`, `projects-window.png`.
+
 Next: the owner's look and feedback; then the hook into the Timeline tree (a project's folder names its repository).
 
 ## Side piece, 2026-12-01: repository story

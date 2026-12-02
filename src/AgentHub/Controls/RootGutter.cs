@@ -11,8 +11,8 @@ using Size = System.Windows.Size;
 namespace AgentHub.Controls;
 
 /// <summary>
-/// Draws one row's share of the project outline (see <see cref="ProjectRoots"/>): the ancestors' lines passing by, the
-/// parent's line branching into this row's node (├ or └), the node, its line on down to its children, and the twig out
+/// Draws one cell of a project's column (see <see cref="ProjectRoots"/>): the ancestors' lines passing by, the
+/// parent's line branching into the cell's node (├ or └), the node, its line on down to its children, and the twig out
 /// to its box. Every line stays in its own column, so nothing crosses. One colour per project (the Timeline's branch
 /// colours); the project's own line is thickest.
 /// </summary>
@@ -26,20 +26,20 @@ public sealed class RootGutter : FrameworkElement
     private static readonly Brush Hole = Frozen(Color.FromRgb(0x0A, 0x11, 0x1B));
     private static readonly Pen TickPen = FrozenPen(Frozen(Color.FromRgb(0x06, 0x0B, 0x12)), 1.8);
 
-    public static readonly DependencyProperty RowProperty = DependencyProperty.Register(
-        nameof(Row), typeof(RootRow), typeof(RootGutter), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty CellProperty = DependencyProperty.Register(
+        nameof(Cell), typeof(RootCell), typeof(RootGutter), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty ColumnsProperty = DependencyProperty.Register(
         nameof(Columns), typeof(int), typeof(RootGutter),
         new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public RootRow? Row
+    public RootCell? Cell
     {
-        get => (RootRow?)GetValue(RowProperty);
-        set => SetValue(RowProperty, value);
+        get => (RootCell?)GetValue(CellProperty);
+        set => SetValue(CellProperty, value);
     }
 
-    /// <summary>Columns in the whole outline (deepest level + 1), so every row's gutter has the same width and the boxes line up.</summary>
+    /// <summary>Tree columns this gutter spans: a node's depth + 1, so its box sits indented under its parent.</summary>
     public int Columns
     {
         get => (int)GetValue(ColumnsProperty);
@@ -48,7 +48,7 @@ public sealed class RootGutter : FrameworkElement
 
     public static double WidthFor(int columns) => LeftPad + ColumnWidth * Math.Max(0, columns - 1) + RightPad;
 
-    /// <summary>A project's colour by its <see cref="RootRow.ColourIndex"/>: the Timeline's branch colours, trunk grey left out.</summary>
+    /// <summary>A project's colour by its <see cref="RootCell.ColourIndex"/>: the Timeline's branch colours, trunk grey left out.</summary>
     public static Brush ProjectBrush(int colourIndex) => TimelineGutter.LaneBrush(colourIndex + 1);
 
     public static double X(int column) => LeftPad + column * ColumnWidth;
@@ -58,10 +58,17 @@ public sealed class RootGutter : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
-        if (Row is not { Kind: RootRowKind.Node, Node: { } node } row || ActualHeight <= 0) return;
+        if (Cell is not { } row || ActualHeight <= 0) return;
         var h = ActualHeight;
         var y = Math.Round(h / 2);
         var brush = ProjectBrush(row.ColourIndex);
+        if (row.Node is not { } node)
+        {
+            // A row where this project has nothing: its lines pass on down to its next node.
+            for (var k = 0; k < row.Guides.Count; k++)
+                if (row.Guides[k] != GuideKind.None) dc.DrawLine(PenFor(brush, k), new Point(X(k), 0), new Point(X(k), h));
+            return;
+        }
         var x = X(row.Depth);
 
         // The twig out to the box: nothing else runs right of the node, so it crosses nothing.
