@@ -251,7 +251,6 @@ public sealed class ProjectRootRow : Border
         {
             Child = panel,
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 0, 4, 0),
             Height = BoxHeight,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
@@ -310,18 +309,27 @@ public sealed class ProjectRootRow : Border
         return menu;
     }
 
-    /// <summary>Filled with its state's metal inside the project's colour; the accent edge when selected.</summary>
+    /// <summary>
+    /// Filled with its state's metal. Only the project's own box has an edge in its colour (the lines beside the
+    /// tasks carry it below); a task has none. The accent edge when selected, the padding giving back what the edge
+    /// takes so the title does not jump.
+    /// </summary>
     private static void Paint(Border box, RootCell cell, bool selected)
     {
         box.Background = TaskPaint.Fill(cell.State);
+        double edge;
         if (selected)
         {
             box.SetResourceReference(BorderBrushProperty, "AccentBrush");
-            box.BorderThickness = new Thickness(3);
-            return;
+            edge = 3;
         }
-        box.BorderBrush = RootGutter.ProjectBrush(cell.ColourIndex);
-        box.BorderThickness = new Thickness(cell.Depth == 0 ? 3 : 2);
+        else
+        {
+            box.BorderBrush = RootGutter.ProjectBrush(cell.ColourIndex);
+            edge = cell.Depth == 0 ? 3 : 0;
+        }
+        box.BorderThickness = new Thickness(edge);
+        box.Padding = new Thickness(11 - edge, 0, 7 - edge, 0);
     }
 
     /// <summary>The names over the columns: each project in its colour, its own state, and how many of its tasks stand where.</summary>
