@@ -18,7 +18,7 @@ namespace AgentHub.Controls;
 /// </summary>
 public sealed class RootGutter : FrameworkElement
 {
-    public const double ColumnWidth = 21;
+    public const double ColumnWidth = 23;
     private const double LeftPad = 12;
     private const double RightPad = 10;
     private const double Corner = 5;
