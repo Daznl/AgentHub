@@ -365,6 +365,33 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void Two_sub_tasks_that_start_together_swap_when_one_is_dragged_above_the_other()
+    {
+        // Like a session's steps: every one starts when the task did.
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var first = task.AddChild("First", At(1, 2));
+        var second = task.AddChild("Second", At(1, 2));
+        var layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        int Row(PlanNode n) => layout.Find(n.Id)!.Value.Row;
+
+        var plan = PlanDrops.Plan(layout, second, Row(second), Row(first), 0, 2)!;
+        Assert.Equal(task, plan.Parent);
+        Assert.Equal(first, plan.Before);
+        plan.Place(task, second);
+        PlanMoves.Move(second, task, plan.Start);
+        Assert.Equal(["Second", "First"], ProjectRoots.Ordered(task).Select(n => n.Title));
+
+        // And back down below it.
+        layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        var back = PlanDrops.Plan(layout, second, Row(second), Row(first), 0, 2)!;
+        Assert.Null(back.Before);
+        back.Place(task, second);
+        PlanMoves.Move(second, task, back.Start);
+        Assert.Equal(["First", "Second"], ProjectRoots.Ordered(task).Select(n => n.Title));
+    }
+
+    [Fact]
     public void Dragging_into_another_column_moves_the_task_to_that_project_and_never_before_it_starts()
     {
         var p = Project("P");
