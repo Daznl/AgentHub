@@ -19,7 +19,15 @@ public static class TaskPaint
     private static readonly Brush ActiveFill = Metal("#A8E6BD", "#4FB37E", "#2F8A5A", "#3F9D6A");
     private static readonly Brush WaitingFill = Metal("#B5504B", "#9A302C", "#7F2220", "#8E2A26");
     private static readonly Brush HoldFill = Metal("#DCC6FB", "#9C6BE2", "#7441BA", "#8653CB");
-    private static readonly Brush ParentFill = Metal("#A9CDF7", "#4C8EDB", "#2B67B3", "#3A7AC6");
+    private static readonly string[] ParentStops = ["#A9CDF7", "#4C8EDB", "#2B67B3", "#3A7AC6"];
+
+    /// <summary>How much each level below the project's own tasks blends the blue toward white, and the most levels it does.</summary>
+    public const double ParentLighten = 0.08;
+    public const int ParentLightenLevels = 3;
+
+    /// <summary>Blue at depth 1 (a task of the project), then a little lighter each level down, so the hierarchy reads at a glance.</summary>
+    private static readonly Brush[] ParentFills = Enumerable.Range(0, ParentLightenLevels + 1)
+        .Select(level => Metal(ParentStops.Select(hex => Lighter(hex, level * ParentLighten)).ToArray())).ToArray();
     private static readonly Brush ProjectFill = Metal("#FFD2A3", "#F2994A", "#D06F1C", "#E4822E");
 
     private static readonly Brush DarkText = Solid("#2A1A04"), GreenText = Solid("#05200F"), LightText = Solid("#FFF1EE");
@@ -29,15 +37,15 @@ public static class TaskPaint
 
     /// <summary>
     /// The fill for a state. Active splits by place in the tree: green for a task with nothing under it (the work itself),
-    /// blue for a task whose sub-tasks are active, orange for the project at the top.
+    /// blue for a task whose sub-tasks are active (a little lighter each level down), orange for the project at the top.
     /// </summary>
-    public static Brush Fill(TaskState state, bool isProject = false, bool hasChildren = false) => state switch
+    public static Brush Fill(TaskState state, bool isProject = false, bool hasChildren = false, int depth = 1) => state switch
     {
         TaskState.Complete => GoldFill,
         TaskState.Waiting => WaitingFill,
         TaskState.OnHold => HoldFill,
         _ when isProject => ProjectFill,
-        _ when hasChildren => ParentFill,
+        _ when hasChildren => ParentFills[Math.Clamp(depth - 1, 0, ParentLightenLevels)],
         _ => ActiveFill,
     };
 
@@ -58,6 +66,16 @@ public static class TaskPaint
         TaskState.OnHold => "on hold",
         _ => "active",
     };
+
+    private static Brush Metal(string[] stops) => Metal(stops[0], stops[1], stops[2], stops[3]);
+
+    /// <summary><paramref name="hex"/> blended <paramref name="by"/> (0 to 1) toward white.</summary>
+    private static string Lighter(string hex, double by)
+    {
+        var c = Parse(hex);
+        byte Mix(byte v) => (byte)Math.Round(v + (255 - v) * by);
+        return $"#{Mix(c.R):X2}{Mix(c.G):X2}{Mix(c.B):X2}";
+    }
 
     private static Brush Metal(string top, string upper, string middle, string bottom)
     {

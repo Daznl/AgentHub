@@ -299,7 +299,7 @@ public sealed class ProjectRootRow : Border
     /// </summary>
     private static void Paint(Border box, RootCell cell, bool selected)
     {
-        box.Background = TaskPaint.Fill(cell.State, cell.Depth == 0, cell.HasChildren);
+        box.Background = TaskPaint.Fill(cell.State, cell.Depth == 0, cell.HasChildren, cell.Depth);
         double edge;
         if (selected)
         {

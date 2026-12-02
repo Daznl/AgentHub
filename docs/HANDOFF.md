@@ -37,6 +37,8 @@ ested-arrowsprojects-window.png`. Done/wait/hold details moved into the title's 
 
 **Level step (2026-12-02, branch `fix/wider-level-step`):** owner asked for 15% more width difference between hierarchy levels: `RootGutter.ColumnWidth` 18 → 21 px (20.7 rounded to whole pixels so lines stay sharp), then another 10% on request → 23 px. Render: `C:datagenthubendersevel-stepprojects-window.png`.
 
+**Lighter blue down the tree (2026-12-02, branch `fix/lighter-deeper-blue`):** owner asked that blue parents get slightly lighter down the hierarchy: `TaskPaint.ParentLighten` 8% toward white per level below depth 1, up to `ParentLightenLevels` 3 (white text stays readable). Also fixed on the way: the white square where the two scrollbars of the Projects list meet (`SystemColors.ControlBrushKey` made transparent on `RootList`). Render (temporary sample with 4 levels, not committed): `C:datagenthubendersblue-depthprojects-window.png`.
+
 **Open offers, none accepted yet:** month markers down the left when zoomed out (dates are too small to read at low zoom); point projects at their new folders or clear the old links; **All projects** ignoring the States filter; wrapping a task (drop one on another to make it the parent). Later: the hook into the Timeline tree.
 
 ## Side piece, 2026-12-02: Projects window
