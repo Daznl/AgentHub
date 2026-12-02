@@ -1,0 +1,253 @@
+using System.IO;
+using System.Text.Json;
+using AgentHub.Controls;
+using AgentHub.Services.Projects;
+
+namespace AgentHub.Tests;
+
+/// <summary>Task states: active, dependent, complete; parents from their children; links between tasks.</summary>
+public class PlanStatesTests : IDisposable
+{
+    private readonly string _root = Path.Combine(@"C:\data\agenthub\tests", "states " + Guid.NewGuid().ToString("N")[..8]);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    private static DateTimeOffset At(int month, int day, int hour = 9) => new(2026, month, day, hour, 0, 0, TimeSpan.FromHours(8));
+
+    private static PlanNode Project(string title) => new() { Title = title, Created = At(1, 1) };
+
+    [Fact]
+    public void A_leaf_is_active_until_ticked_and_a_parent_is_complete_only_when_all_its_children_are()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var a = task.AddChild("A", At(1, 3));
+        var b = task.AddChild("B", At(1, 4));
+
+        a.Done = At(1, 5);
+        PlanStates.Derive(p);
+        var states = new StateMap([p]);
+        Assert.Equal(TaskState.Complete, states.Of(a));
+        Assert.Equal(TaskState.Active, states.Of(b));
+        Assert.Equal(TaskState.Active, states.Of(task));
+        Assert.Null(task.Done);
+
+        b.Done = At(1, 9);
+        PlanStates.Derive(p);
+        Assert.Equal(At(1, 9), task.Done);
+        Assert.Equal(At(1, 9), p.Done);
+        Assert.Equal(TaskState.Complete, new StateMap([p]).Of(p));
+    }
+
+    [Fact]
+    public void Ticking_a_parent_ticks_everything_open_under_it_and_keeps_earlier_dates()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var early = task.AddChild("Early", At(1, 3));
+        early.Done = At(1, 4);
+        var deep = task.AddChild("Open", At(1, 5)).AddChild("Deeper", At(1, 6));
+
+        PlanStates.Finish(task, At(2, 1));
+        PlanStates.Derive(p);
+
+        Assert.Equal(At(1, 4), early.Done);
+        Assert.Equal(At(2, 1), deep.Done);
+        Assert.Equal(At(2, 1), task.Done);
+    }
+
+    [Fact]
+    public void Opening_a_task_again_opens_its_parents_and_only_the_sub_tasks_that_finished_with_it()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var early = task.AddChild("Early", At(1, 3));
+        early.Done = At(1, 4);
+        var last = task.AddChild("Last", At(1, 5));
+        PlanStates.Finish(task, At(2, 1));
+        PlanStates.Derive(p);
+        Assert.NotNull(p.Done);
+
+        PlanStates.Reopen(task);
+        PlanStates.Derive(p);
+
+        Assert.Null(task.Done);
+        Assert.Null(last.Done);
+        Assert.Equal(At(1, 4), early.Done);
+        Assert.Null(p.Done);
+    }
+
+    [Fact]
+    public void Opening_a_leaf_again_opens_the_chain_above_it()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        var b = a.AddChild("B", At(1, 3));
+        var c = b.AddChild("C", At(1, 4));
+        PlanStates.Finish(p, At(2, 1));
+        PlanStates.Derive(p);
+
+        PlanStates.Reopen(c);
+        PlanStates.Derive(p);
+
+        Assert.All(new[] { p, a, b, c }, n => Assert.Null(n.Done));
+    }
+
+    [Fact]
+    public void A_new_sub_task_under_a_complete_task_opens_it_and_its_parents()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        task.AddChild("Done", At(1, 3)).Done = At(1, 4);
+        PlanStates.Derive(p);
+        Assert.NotNull(task.Done);
+
+        task.AddChild("More", At(2, 1));
+        PlanStates.Derive(p);
+
+        Assert.Null(task.Done);
+        Assert.Null(p.Done);
+    }
+
+    [Fact]
+    public void A_task_waiting_by_hand_or_on_an_unfinished_task_is_dependent_until_that_one_is_complete()
+    {
+        var p = Project("P");
+        var blocker = p.AddChild("Blocker", At(1, 2));
+        var waits = p.AddChild("Waits", At(1, 3));
+        waits.WaitsOn = [blocker.Id];
+        var person = p.AddChild("Person", At(1, 4));
+        person.Waiting = true;
+
+        var states = new StateMap([p]);
+        Assert.Equal(TaskState.Waiting, states.Of(waits));
+        Assert.Equal(TaskState.Waiting, states.Of(person));
+        Assert.Equal(TaskState.Active, states.Of(blocker));
+
+        blocker.Done = At(2, 1);
+        Assert.Equal(TaskState.Active, new StateMap([p]).Of(waits));
+    }
+
+    [Fact]
+    public void A_parent_is_active_while_any_open_child_can_move_and_dependent_when_all_of_them_wait()
+    {
+        var p = Project("P");
+        var task = p.AddChild("Task", At(1, 2));
+        var a = task.AddChild("A", At(1, 3));
+        var b = task.AddChild("B", At(1, 4));
+        b.Waiting = true;
+        task.AddChild("C", At(1, 5)).Done = At(1, 6);
+
+        Assert.Equal(TaskState.Active, new StateMap([p]).Of(task));
+        a.Waiting = true;
+        var states = new StateMap([p]);
+        Assert.Equal(TaskState.Waiting, states.Of(task));
+        Assert.Equal(TaskState.Waiting, states.Of(p));
+    }
+
+    [Fact]
+    public void Links_cross_projects_and_refuse_loops_and_the_tasks_own_tree()
+    {
+        var p = Project("P");
+        var q = Project("Q");
+        var a = p.AddChild("A", At(1, 2));
+        var sub = a.AddChild("Sub", At(1, 3));
+        var other = q.AddChild("Other", At(1, 4));
+        var otherSub = other.AddChild("Other sub", At(1, 5));
+        otherSub.WaitsOn = [a.Id];
+
+        var states = new StateMap([p, q]);
+        Assert.Equal(TaskState.Waiting, states.Of(otherSub));
+        Assert.Equal(TaskState.Waiting, states.Of(other));
+        Assert.Equal(q, states.ProjectOf(otherSub));
+        Assert.NotNull(states.CannotLink(a, a));
+        Assert.NotNull(states.CannotLink(a, sub));
+        Assert.NotNull(states.CannotLink(sub, a));
+        Assert.NotNull(states.CannotLink(sub, other));
+        Assert.NotNull(states.CannotLink(otherSub, a));
+        // "Other sub" already waits on A, so A waiting on it, or on "Other" above it, would be a loop.
+        Assert.NotNull(states.CannotLink(a, otherSub));
+        Assert.NotNull(states.CannotLink(a, other));
+        var free = q.AddChild("Free", At(1, 6));
+        Assert.Null(new StateMap([p, q]).CannotLink(a, free));
+    }
+
+    [Fact]
+    public void A_link_to_a_deleted_task_is_ignored()
+    {
+        var p = Project("P");
+        var a = p.AddChild("A", At(1, 2));
+        a.WaitsOn = ["gone"];
+        Assert.Equal(TaskState.Active, new StateMap([p]).Of(a));
+        Assert.Empty(new StateMap([p]).Links());
+    }
+
+    [Fact]
+    public void An_old_file_with_a_ticked_parent_and_open_children_reads_as_all_done()
+    {
+        Directory.CreateDirectory(_root);
+        var p = Project("Old");
+        var task = p.AddChild("Task", At(1, 2));
+        var open = task.AddChild("Never ticked", At(1, 3));
+        var early = task.AddChild("Ticked", At(1, 3));
+        early.Done = At(1, 4);
+        task.Done = At(1, 10);
+        File.WriteAllText(Path.Combine(_root, p.Id + ".json"), JsonSerializer.Serialize(p));
+
+        var store = new ProjectStore(_root);
+        store.Load();
+        var read = store.Get(p.Id)!;
+        var t = read.Children[0];
+        Assert.Equal(At(1, 10), t.Children[0].Done);
+        Assert.Equal(At(1, 4), t.Children[1].Done);
+        Assert.Equal(At(1, 10), t.Done);
+        Assert.Equal(At(1, 10), read.Done);
+        Assert.Equal(open.Id, t.Children[0].Id);
+    }
+
+    [Fact]
+    public void Every_change_through_the_store_carries_up_the_tree_and_links_are_saved()
+    {
+        var store = new ProjectStore(_root);
+        var p = store.Create("P", At(1, 1));
+        string leaf = "", other = "";
+        store.Change(p.Id, x =>
+        {
+            var t = x.AddChild("Task", At(1, 2));
+            leaf = t.AddChild("Leaf", At(1, 3)).Id;
+            other = x.AddChild("Other", At(1, 4)).Id;
+        });
+        store.Change(p.Id, x => x.Find(leaf)!.Value.Node.Done = At(1, 5));
+        Assert.Equal(At(1, 5), store.Get(p.Id)!.Children[0].Done);
+
+        store.Change(p.Id, x => x.Find(other)!.Value.Node.WaitsOn = [leaf]);
+        var again = new ProjectStore(_root);
+        again.Load();
+        Assert.Equal([leaf], again.Get(p.Id)!.Find(other)!.Value.Node.WaitsOn);
+        Assert.DoesNotContain("\"waiting\"", File.ReadAllText(store.PathOf(p.Id)));
+    }
+
+    [Fact]
+    public void An_arrow_runs_from_the_waiting_box_to_the_one_it_waits_on_or_its_closed_parent()
+    {
+        var p = Project("P");
+        var target = p.AddChild("Target", At(1, 2));
+        var inner = target.AddChild("Inner", At(1, 3));
+        var waits = p.AddChild("Waits", At(1, 5));
+        waits.WaitsOn = [inner.Id];
+
+        var open = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
+        var r = WaitArrows.Route(open, waits, inner)!.Value;
+        Assert.True(r.Open);
+        Assert.Equal(WaitArrows.ArrowWay.Round, r.Way);
+        Assert.Equal(open.Find(inner.Id)!.Value.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2, r.To.Y);
+        Assert.True(r.From.Y > r.To.Y);
+
+        var closed = ProjectRoots.Build([p], new RootOptions(new HashSet<string> { target.Id }));
+        var c = WaitArrows.Route(closed, waits, inner)!.Value;
+        Assert.Equal(closed.Find(target.Id)!.Value.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2, c.To.Y);
+    }
+}

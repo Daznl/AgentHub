@@ -310,7 +310,8 @@ public class ProjectRootsTests : IDisposable
         Assert.Equal(At(2, 1, 9), task.Created);
         Assert.Equal(At(2, 1, 15), task.Done);
         Assert.Equal(At(2, 1, 15), task.Children[0].Done);
-        Assert.Null(task.Children[1].Done);
+        // A finished session finished its steps too: the task is complete only with all of them.
+        Assert.Equal(At(2, 1, 15), task.Children[1].Done);
         Assert.False(RepoProjectImport.NeedsSummary(project, s));
     }
 
@@ -470,7 +471,10 @@ public class ProjectRootsTests : IDisposable
         hub.AddChild("Session story", At(2, 1, 9)).Done = At(2, 6, 17);
         var roots = hub.AddChild("Project roots", At(2, 18, 9));
         roots.AddChild("Store and layout", At(2, 18, 10)).Done = At(2, 19, 12);
-        roots.AddChild("Window", At(2, 19, 13));
+        var window = roots.AddChild("Window", At(2, 19, 13));
+        // Waits on the other project's export (an arrow across columns) and on a sign-off nobody named.
+        window.WaitsOn = [model.Children[1].Id];
+        model.AddChild("Geology sign-off", At(2, 21, 9)).Waiting = true;
 
         var old = Project("Site visit", At(1, 2, 7));
         old.AddChild("Book flights", At(1, 2, 8)).Done = At(1, 3, 9);
@@ -535,6 +539,9 @@ public class ProjectRootsTests : IDisposable
         public void ToggleCollapsed(PlanNode node) { }
         public void SetDone(PlanNode project, PlanNode node, bool done) { }
         public void AddUnder(PlanNode project, PlanNode node) { }
+        public void StartLink(PlanNode project, PlanNode node) { }
+        public void SetWaiting(PlanNode project, PlanNode node, bool waiting) { }
+        public void ClearWaits(PlanNode project, PlanNode node) { }
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject

@@ -4,6 +4,26 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-02 (later): task states
+
+Branch `feature/task-states`, pull request to `main`. Not on the taskbar install yet (`C:\Apps\AgentHub` still runs `34428b2`).
+
+**What the owner asked for, confirmed point by point:** each box filled with its state inside its project-coloured edge, slightly metallic: red dependent, orange active, gold complete (gold shiniest: "scroll up through the year and see a sea of gold", scroll to the bottom for what is to do and what waits). Leaves are set by hand; a parent's state comes from its children at every level. Parent orange while any open child can move, red only when all open ones wait. A gold task can turn active again (a new sub-task, or unticking one), and that carries up the chain; the owner may instead start a new task to keep old work gold. Red clears by itself once the awaited task is gold. A task may wait on something unnamed. Links may cross projects. Ticking a parent ticks all under it. No strike-through. W or right-click › Waits on…, then click the target. Arrows to closed boxes go to the nearest shown box.
+
+**Built** (design in `docs/ARCHITECTURE.md`, "Projects"; use in README, "Projects"): `PlanStates` (`Finish`, `Reopen`, `Derive`, `Upgrade`) and `StateMap`; `PlanNode.Waiting` / `WaitsOn`; `TaskPaint` fills; `WaitArrows` overlay; details panel "Waits on" section; header dot and counts per state.
+
+**Decisions taken without asking:**
+- Unticking a parent reopens only the sub-tasks whose done date equals its own (those that completed it); earlier gold stays.
+- Old files: a ticked parent with open children reads as all done (children take its date). The installed app will apply this to the owner's projects on first read after deploy; back up `C:\data\agenthub\projects` first.
+- A finished session from ⬇ Repositories now ticks all its steps (before, unfinished steps stayed open under a ticked task).
+- Any node (a project too) can wait. A done task's arrows are hidden; links whose target is done show faint dashed gold.
+- Boxes are now one width per column (all right edges line up), so arrows have a clean gap (`LaneGap` 30) to run in.
+- Links to a deleted task are ignored, not cleaned up.
+
+**Checked:** 516 tests passed, 11 skipped, 0 warnings. Window rendered off screen: `C:\data\agenthub\renders\states\projects-window.png`. Not yet seen on screen by the owner.
+
+**Next:** owner's look at it in the installed app; then the hook into the Timeline tree.
+
 ## Side piece, 2026-12-02: Projects window
 
 Written 2026-12-02 at the end of the session that built it. All of it is on `main` (pull requests 34 to 38) and on the taskbar install (`34428b2`, `C:\Apps\AgentHub`, check said UP TO DATE). No work is left on a branch.

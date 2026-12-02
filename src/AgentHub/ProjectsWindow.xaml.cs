@@ -12,6 +12,8 @@ using Forms = System.Windows.Forms;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MessageBox = System.Windows.MessageBox;
 using TextBox = System.Windows.Controls.TextBox;
+using Button = System.Windows.Controls.Button;
+using Cursors = System.Windows.Input.Cursors;
 
 namespace AgentHub;
 
@@ -80,6 +82,14 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
         ShowDetails();
         ShowSummary();
+        DrawArrows();
+    }
+
+    /// <summary>The arrows between waiting tasks, for the rows as now scrolled.</summary>
+    private void DrawArrows()
+    {
+        if (FindScroller() is not { } s) { Arrows.Show(_layout, 0, 0, RootList.ActualWidth, RootList.ActualHeight); return; }
+        Arrows.Show(_layout, s.HorizontalOffset, s.VerticalOffset, s.ViewportWidth, s.ViewportHeight);
     }
 
     /// <summary>Scrolls a node's box into view, down and across.</summary>
@@ -97,6 +107,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
     private void RootList_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        DrawArrows();
         if (e.HorizontalChange == 0 && e.ExtentWidthChange == 0) return;
         ProjectRootRow.SetShift(RootList, e.HorizontalOffset);
         HeaderScroller.ScrollToHorizontalOffset(e.HorizontalOffset);
@@ -115,12 +126,13 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var projects = _store.Projects;
         var active = projects.Count(p => !p.Archived);
         var all = projects.SelectMany(p => p.SelfAndDescendants().Skip(1)).ToList();
-        var open = all.Count(n => !n.IsDone);
+        var states = all.Select(_layout.States.Of).ToList();
         var since = DateTimeOffset.Now.AddDays(-30);
         var recent = all.Count(n => n.Done is { } d && d >= since);
         SummaryText.Text = projects.Count == 0
             ? "Each project has its own column. Its tasks go down beneath it, on the day they started, sub-tasks under them. Oldest at the top, now at the bottom."
-            : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · {open} open · {recent} done in the last 30 days";
+            : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · "
+              + $"{states.Count(s => s == TaskState.Active)} tasks active · {states.Count(s => s == TaskState.Waiting)} dependent · {recent} done in the last 30 days";
     }
 
     private void FillShowCombo()
@@ -157,6 +169,12 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
     public void Select(PlanNode project, PlanNode node)
     {
+        if (_linking is { } from)
+        {
+            _linking = null;
+            Link(from, node);
+            return;
+        }
         _selected = (project.Id, node.Id);
         ShowSelection();
         RootList.Focus();
@@ -210,7 +228,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
         var (project, node, parent) = s;
         var isProject = ReferenceEquals(project, node);
-        KindText.Text = isProject ? "PROJECT" : parent is not null && !ReferenceEquals(parent, project) ? "SUB-TASK" : "TASK";
+        var state = _layout.States.Of(node);
+        KindText.Text = (isProject ? "PROJECT" : parent is not null && !ReferenceEquals(parent, project) ? "SUB-TASK" : "TASK") + " · " + TaskPaint.Name(state).ToUpperInvariant();
         PathText.Text = isProject ? "" : string.Join(" › ", PathTo(project, node.Id).Select(n => n.Title));
         PathText.Visibility = isProject ? Visibility.Collapsed : Visibility.Visible;
         SetText(TitleBox, node.Title);
@@ -218,7 +237,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         SetText(StartedBox, Format(node.Created));
         DoneCheck.IsChecked = node.IsDone;
         SetText(DoneBox, node.Done is { } d ? Format(d) : "");
-        DoneBox.IsEnabled = node.IsDone;
+        // A task with sub-tasks takes its done date from them.
+        DoneBox.IsEnabled = node.IsDone && node.Children.Count == 0;
+        ShowWaits(project, node);
 
         ProjectFields.Visibility = isProject ? Visibility.Visible : Visibility.Collapsed;
         if (isProject)
@@ -301,9 +322,106 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
     public void SetDone(PlanNode project, PlanNode node, bool done)
     {
-        ChangeNode(project.Id, node.Id, (_, n, _) => n.Done = done ? PlanNode.Now() : null,
-            done ? $"Ticked off “{Short(node.Title, 50)}”." : $"“{Short(node.Title, 50)}” is open again.");
+        var under = node.SelfAndDescendants().Skip(1).Count(n => !n.IsDone);
+        ChangeNode(project.Id, node.Id, (_, n, _) =>
+            {
+                if (done) PlanStates.Finish(n, PlanNode.Now());
+                else PlanStates.Reopen(n);
+            },
+            done ? $"Ticked off “{Short(node.Title, 50)}”{(under > 0 ? $" and the {under} open under it" : "")}."
+                 : $"“{Short(node.Title, 50)}” is open again, and so is every task above it.");
         Rebuild();
+    }
+
+    // ---- Waiting --------------------------------------------------------------------------------------------
+
+    /// <summary>The node that waits on the next box clicked (Waits on…), or null.</summary>
+    private (string Project, string Node)? _linking;
+
+    public void StartLink(PlanNode project, PlanNode node)
+    {
+        _selected = (project.Id, node.Id);
+        ShowSelection();
+        _linking = (project.Id, node.Id);
+        StatusText.Text = $"Click the task “{Short(node.Title, 50)}” waits on. Esc cancels.";
+        RootList.Focus();
+    }
+
+    private void Link((string Project, string Node) from, PlanNode to)
+    {
+        if (_store.Get(from.Project)?.Find(from.Node)?.Node is not { } source) { Rebuild(); return; }
+        if (_layout.States.CannotLink(source, to) is { } why)
+        {
+            StatusText.Text = why;
+            return;
+        }
+        ChangeNode(from.Project, from.Node, (_, n, _) => (n.WaitsOn ??= []).Add(to.Id),
+            $"“{Short(source.Title, 40)}” waits on “{Short(to.Title, 40)}”{(to.IsDone ? ", which is already complete" : ": red until that one is complete")}.");
+        _selected = from;
+        Rebuild();
+    }
+
+    public void SetWaiting(PlanNode project, PlanNode node, bool waiting)
+    {
+        ChangeNode(project.Id, node.Id, (_, n, _) => n.Waiting = waiting,
+            waiting ? $"“{Short(node.Title, 50)}” is waiting on something else." : $"“{Short(node.Title, 50)}” is no longer waiting on something else.");
+        Rebuild();
+    }
+
+    public void ClearWaits(PlanNode project, PlanNode node)
+    {
+        ChangeNode(project.Id, node.Id, (_, n, _) => { n.Waiting = false; n.WaitsOn = null; }, $"“{Short(node.Title, 50)}” no longer waits.");
+        Rebuild();
+    }
+
+    private void Unlink(PlanNode project, PlanNode node, string targetId)
+    {
+        ChangeNode(project.Id, node.Id, (_, n, _) =>
+        {
+            n.WaitsOn?.RemoveAll(id => id == targetId);
+            if (n.WaitsOn is { Count: 0 }) n.WaitsOn = null;
+        }, "Link removed.");
+        Rebuild();
+    }
+
+    /// <summary>The details panel's Waits on: the hand-set wait and one line per link, each with ✕ to remove it.</summary>
+    private void ShowWaits(PlanNode project, PlanNode node)
+    {
+        WaitingCheck.IsChecked = node.Waiting;
+        WaitsOnList.Children.Clear();
+        foreach (var target in _layout.States.Targets(node))
+        {
+            var where = _layout.States.ProjectOf(target) is { } p && p.Id != project.Id ? $" ({Short(p.Title, 24)})" : "";
+            var remove = new Button { Content = "✕", Padding = new Thickness(6, 1, 6, 1), FontSize = 10, Margin = new Thickness(6, 0, 0, 0), ToolTip = "Remove this link" };
+            remove.Click += (_, _) => Unlink(project, node, target.Id);
+            System.Windows.Automation.AutomationProperties.SetName(remove, "Remove link to " + target.Title);
+            var text = new TextBlock
+            {
+                Text = (target.IsDone ? "✓ " : "⇠ ") + Short(target.Title, 44) + where, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = target.IsDone ? TaskPaint.ArrowDone : TaskPaint.ArrowOpen, TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = target.Title + (target.IsDone ? "\nComplete: no longer holds it up" : "\nNot complete yet: holds it up"), Cursor = Cursors.Hand,
+            };
+            text.MouseLeftButtonDown += (_, e) =>
+            {
+                if (_layout.States.ProjectOf(target) is { } tp) { Select(tp, target); Reveal(target.Id); }
+                e.Handled = true;
+            };
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            DockPanel.SetDock(remove, Dock.Right);
+            line.Children.Add(remove);
+            line.Children.Add(text);
+            WaitsOnList.Children.Add(line);
+        }
+    }
+
+    private void WaitingCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected() is { } s) SetWaiting(s.Project, s.Node, WaitingCheck.IsChecked == true);
+    }
+
+    private void Link_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected() is { } s) StartLink(s.Project, s.Node);
     }
 
     public void AddUnder(PlanNode project, PlanNode node)
@@ -519,9 +637,19 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
     private void RootList_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _linking is not null)
+        {
+            _linking = null;
+            StatusText.Text = "Not linked.";
+            e.Handled = true;
+            return;
+        }
         if (Selected() is not { } s) return;
         switch (e.Key)
         {
+            case Key.W:
+                StartLink(s.Project, s.Node);
+                break;
             case Key.Up:
                 Step(-1);
                 break;

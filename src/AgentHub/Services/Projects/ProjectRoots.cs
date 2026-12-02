@@ -28,6 +28,8 @@ public sealed class RootCell
     /// <summary>0 for a project, 1 for its tasks, and so on: the column its node sits in.</summary>
     public int Depth { get; init; }
     public int ColourIndex { get; init; }
+    /// <summary>Its node's state, the colour its box is filled with (Active on a pass cell).</summary>
+    public TaskState State { get; init; }
     public bool HasChildren { get; init; }
     public bool Collapsed { get; init; }
     /// <summary>Collapsed only: every node under it, and how many of those are done.</summary>
@@ -57,12 +59,29 @@ public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArc
 
 public sealed record RootLayout(IReadOnlyList<RootRow> Rows, IReadOnlyList<ProjectLane> Lanes)
 {
+    /// <summary>The state of every node of every project, shown or not, and the links between them.</summary>
+    public StateMap States { get; init; } = StateMap.Empty;
+
+    private Dictionary<string, (int Row, int Lane)>? _where;
+
     /// <summary>The row and column holding a node, or null when it is not shown.</summary>
     public (int Row, int Lane)? Find(string nodeId)
     {
-        for (var r = 0; r < Rows.Count; r++)
-            for (var l = 0; l < Rows[r].Cells.Count; l++)
-                if (Rows[r].Cells[l]?.Node?.Id == nodeId) return (r, l);
+        if (_where is null)
+        {
+            _where = new(StringComparer.Ordinal);
+            for (var r = 0; r < Rows.Count; r++)
+                for (var l = 0; l < Rows[r].Cells.Count; l++)
+                    if (Rows[r].Cells[l]?.Node is { } n) _where.TryAdd(n.Id, (r, l));
+        }
+        return _where.TryGetValue(nodeId, out var at) ? at : null;
+    }
+
+    /// <summary>Where a node shows: its own box, or, inside a closed one, the nearest box above it. Null when its project is hidden.</summary>
+    public (int Row, int Lane, RootCell Cell)? FindShown(PlanNode node)
+    {
+        for (PlanNode? n = node; n is not null; n = States.Parent(n))
+            if (Find(n.Id) is { } at) return (at.Row, at.Lane, Rows[at.Row].Cells[at.Lane]!);
         return null;
     }
 }
@@ -78,6 +97,13 @@ public static class ProjectRoots
 {
     public static RootLayout Build(IEnumerable<PlanNode> projects, RootOptions options)
     {
+        var all = projects.ToList();
+        var states = new StateMap(all);
+        return Build(all, options, states) with { States = states };
+    }
+
+    private static RootLayout Build(List<PlanNode> projects, RootOptions options, StateMap states)
+    {
         var lanes = new List<ProjectLane>();
         var outlines = new List<List<RootCell>>();
         var colour = 0;
@@ -88,7 +114,7 @@ public static class ProjectRoots
             if (project.Archived && !options.IncludeArchived) continue;
             if (options.OnlyProject is { } only && project.Id != only) continue;
             var cells = new List<RootCell>();
-            Visit(project, project, null, [], c, options.Collapsed, cells);
+            Visit(project, project, null, [], c, options.Collapsed, states, cells);
             // The outline's order wins over the dates: a node never sits above the one before it in its column.
             var floor = DateTimeOffset.MinValue;
             for (var i = 0; i < cells.Count; i++)
@@ -159,7 +185,7 @@ public static class ProjectRoots
     private static RootCell With(RootCell c, DateTimeOffset time) => new()
     {
         Node = c.Node, Project = c.Project, Parent = c.Parent, Time = time, Depth = c.Depth, ColourIndex = c.ColourIndex,
-        HasChildren = c.HasChildren, Collapsed = c.Collapsed, HiddenCount = c.HiddenCount, HiddenDone = c.HiddenDone,
+        State = c.State, HasChildren = c.HasChildren, Collapsed = c.Collapsed, HiddenCount = c.HiddenCount, HiddenDone = c.HiddenDone,
         ChildrenBelow = c.ChildrenBelow, Guides = c.Guides,
     };
 
@@ -168,7 +194,7 @@ public static class ProjectRoots
         node.Children.Select((c, i) => (c, i)).OrderBy(p => p.c.Created).ThenBy(p => p.i).Select(p => p.c);
 
     /// <param name="more">For each ancestor column: whether that ancestor has children after the path being drawn.</param>
-    private static void Visit(PlanNode node, PlanNode project, PlanNode? parent, List<bool> more, int colour, IReadOnlySet<string> collapsed, List<RootCell> cells)
+    private static void Visit(PlanNode node, PlanNode project, PlanNode? parent, List<bool> more, int colour, IReadOnlySet<string> collapsed, StateMap states, List<RootCell> cells)
     {
         var depth = more.Count;
         var closed = node.Children.Count > 0 && collapsed.Contains(node.Id);
@@ -183,6 +209,7 @@ public static class ProjectRoots
             Time = node.Created,
             Depth = depth,
             ColourIndex = colour,
+            State = states.Of(node),
             HasChildren = node.Children.Count > 0,
             Collapsed = closed,
             HiddenCount = closed ? node.SelfAndDescendants().Count() - 1 : 0,
@@ -193,6 +220,6 @@ public static class ProjectRoots
         if (closed) return;
         var children = Ordered(node).ToList();
         for (var i = 0; i < children.Count; i++)
-            Visit(children[i], project, node, [.. more, i < children.Count - 1], colour, collapsed, cells);
+            Visit(children[i], project, node, [.. more, i < children.Count - 1], colour, collapsed, states, cells);
     }
 }
