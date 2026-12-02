@@ -301,15 +301,36 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="MenuItem">
                                 <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,1" SnapsToDevicePixels="True">
-                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />
+                                    <DockPanel LastChildFill="True">
+                                        <!-- Tick box, only on items that can be ticked -->
+                                        <Border x:Name="Check" DockPanel.Dock="Left" Width="14" Height="14" CornerRadius="3" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                Background="#0A111B" BorderBrush="#4A5D7A" BorderThickness="1" Visibility="Collapsed">
+                                            <Path x:Name="Tick" Data="M 3,7 L 5.6,9.6 L 10.8,3.8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" Visibility="Collapsed" />
+                                        </Border>
+                                        <ContentPresenter x:Name="IconBox" DockPanel.Dock="Left" ContentSource="Icon" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />
+                                    </DockPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
+                                    <Trigger Property="IsCheckable" Value="True">
+                                        <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Check" Property="Background" Value="#0E7490" />
+                                        <Setter TargetName="Check" Property="BorderBrush" Value="#0E7490" />
+                                    </Trigger>
+                                    <Trigger Property="Icon" Value="{x:Null}">
+                                        <Setter TargetName="IconBox" Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
                                     <Trigger Property="IsHighlighted" Value="True">
                                         <Setter TargetName="Row" Property="Background" Value="#1C2A42" />
                                         <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsEnabled" Value="False">
                                         <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                        <Setter TargetName="Check" Property="Opacity" Value="0.45" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
