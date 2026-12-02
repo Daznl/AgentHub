@@ -103,118 +103,92 @@ public class ProjectRootsTests : IDisposable
     private static PlanNode Project(string title, DateTimeOffset created) => new() { Title = title, Created = created };
 
     private static RootLayout Build(IEnumerable<PlanNode> projects, IReadOnlySet<string>? collapsed = null, bool all = false) =>
-        ProjectRoots.Build(projects, new RootOptions(collapsed ?? None, IncludeArchived: all, Now: At(3, 1)));
+        ProjectRoots.Build(projects, new RootOptions(collapsed ?? None, IncludeArchived: all));
 
-    private static string Describe(RootRow r) => r.Kind switch
-    {
-        RootRowKind.Start => "+" + r.Node!.Title,
-        RootRowKind.End => "✓" + r.Node!.Title,
-        RootRowKind.Month => "#" + r.Time.ToString("yyyy-MM"),
-        _ => "now",
-    };
+    /// <summary>A row as an outline line: indent by depth, the guides drawn as │ ├ └, gaps as "--".</summary>
+    private static string Describe(RootRow r) => r.Kind == RootRowKind.Gap ? "--"
+        : string.Concat(r.Guides.Select(g => g switch { GuideKind.Through => "│", GuideKind.Tee => "├", GuideKind.Elbow => "└", _ => " " })) + r.Node!.Title;
 
     [Fact]
-    public void Rows_run_oldest_first_with_a_tick_where_each_task_was_done_and_now_last()
+    public void Each_project_is_its_own_block_with_every_task_followed_by_its_sub_tasks()
     {
         var p = Project("Raptor", At(1, 5));
         var api = p.AddChild("API", At(1, 6));
         p.AddChild("UI", At(1, 8));
-        api.Done = At(2, 3);
+        // A sub-task started after UI still sits under API, not after UI.
+        api.AddChild("Auth", At(1, 20));
+        api.AddChild("Logging", At(1, 21)).AddChild("Format", At(1, 22));
+        var other = Project("Other", At(1, 7));
+        other.AddChild("Only task", At(1, 9));
 
-        var layout = Build([p]);
-        Assert.Equal(["#2026-01", "+Raptor", "+API", "+UI", "#2026-02", "✓API", "#2026-03", "now"], layout.Rows.Select(Describe));
-        var rows = layout.Rows.Where(r => r.Node is not null).ToDictionary(Describe);
-        Assert.Equal(0, rows["+Raptor"].Lane);
-        Assert.Equal(1, rows["+API"].Lane);
-        Assert.Equal(2, rows["+UI"].Lane);
-        // UI branches off the project's lane; the project's root runs on through UI's row.
-        var uiLine = rows["+UI"].Lines.Single(l => l.Lane == 2);
-        Assert.Equal(0, uiLine.ForkFrom);
-        Assert.Equal(RootMarker.Task, uiLine.Marker);
-        Assert.Contains(rows["+UI"].Lines, l => l.Lane == 0 && l.FromTop && l.ToBottom);
-        // API stops at its tick; open UI reaches Now with an arrow.
-        Assert.Contains(rows["✓API"].Lines, l => l.Lane == 1 && l.Marker == RootMarker.Done && !l.ToBottom);
-        Assert.Contains(layout.Rows[^1].Lines, l => l.Lane == 2 && l.Marker == RootMarker.Open);
-        Assert.DoesNotContain(layout.Rows[^1].Lines, l => l.Lane == 1);
+        var layout = Build([other, p]);
+        Assert.Equal(
+            ["Raptor", "├API", "│├Auth", "│└Logging", "│ └Format", "└UI", "--", "Other", "└Only task"],
+            layout.Rows.Select(Describe));
+        Assert.Equal(4, layout.Columns);
+        var rows = layout.Rows.Where(r => r.Node is not null).ToDictionary(r => r.Node!.Title);
+        Assert.True(rows["API"].ChildrenBelow);
+        Assert.False(rows["UI"].ChildrenBelow);
+        Assert.Same(api, rows["Auth"].Parent);
+        Assert.Same(p, rows["Format"].Project);
+        Assert.Equal(At(1, 20), rows["Auth"].Time);
     }
 
     [Fact]
-    public void A_lane_is_used_again_once_its_root_has_ended()
-    {
-        var p = Project("P", At(1, 1));
-        var first = p.AddChild("First", At(1, 2));
-        first.Done = At(1, 3);
-        p.AddChild("Second", At(1, 10));
-
-        var layout = Build([p]);
-        Assert.Equal(2, layout.Lanes);
-        Assert.Equal(1, layout.Rows.Single(r => r.Kind == RootRowKind.Start && r.Node!.Title == "Second").Lane);
-    }
-
-    [Fact]
-    public void Ticks_at_the_same_moment_in_one_project_share_a_row_named_after_the_highest()
-    {
-        var p = Project("P", At(1, 1));
-        var task = p.AddChild("Session task", At(1, 2));
-        task.AddChild("Step one", At(1, 2)).Done = At(1, 3);
-        task.AddChild("Step two", At(1, 2)).Done = At(1, 3);
-        task.Done = At(1, 3);
-        var other = Project("Other", At(1, 1, 10));
-        other.AddChild("Elsewhere", At(1, 2)).Done = At(1, 3);
-
-        var layout = Build([p, other]);
-        var ends = layout.Rows.Where(r => r.Kind == RootRowKind.End).ToList();
-        Assert.Equal(2, ends.Count);
-        var shared = ends.Single(r => r.Project == p);
-        Assert.Same(task, shared.Node);
-        Assert.Equal(2, shared.AlsoDone);
-        Assert.Equal(3, shared.Lines.Count(l => l.Marker == RootMarker.Done));
-        Assert.Equal(0, ends.Single(r => r.Project == other).AlsoDone);
-    }
-
-    [Fact]
-    public void A_root_ticked_off_keeps_growing_faintly_while_something_under_it_is_open()
-    {
-        var p = Project("P", At(1, 1));
-        var task = p.AddChild("Task", At(1, 2));
-        task.Done = At(1, 3);
-        task.AddChild("Late sub-task", At(1, 20));
-
-        var layout = Build([p]);
-        var lane = layout.Rows.Single(r => r.Kind == RootRowKind.Start && r.Node == task).Lane;
-        var sub = layout.Rows.Single(r => r.Kind == RootRowKind.Start && r.Node!.Title == "Late sub-task");
-        Assert.Contains(sub.Lines, l => l.Lane == lane && l.AfterDone && l.ToBottom);
-        Assert.Equal(lane, sub.Lines.Single(l => l.Marker == RootMarker.Task).ForkFrom);
-        Assert.Contains(layout.Rows[^1].Lines, l => l.Lane == lane);
-    }
-
-    [Fact]
-    public void Closing_a_row_hides_what_is_under_it_but_not_the_shape_of_its_root()
-    {
-        var p = Project("P", At(1, 1));
-        var task = p.AddChild("Task", At(1, 2));
-        task.Done = At(1, 3);
-        task.AddChild("Open sub-task", At(1, 4));
-        task.AddChild("Done sub-task", At(1, 5)).Done = At(1, 6);
-
-        var layout = Build([p], new HashSet<string> { task.Id });
-        Assert.DoesNotContain(layout.Rows, r => r.Node?.Title.Contains("sub-task") == true);
-        var row = layout.Rows.Single(r => r.Kind == RootRowKind.Start && r.Node == task);
-        Assert.True(row.Collapsed);
-        Assert.Equal(2, row.HiddenCount);
-        Assert.Equal(1, row.HiddenDone);
-        // The open sub-task, though hidden, keeps the task's root going to Now.
-        Assert.Contains(layout.Rows[^1].Lines, l => l.Lane == row.Lane);
-    }
-
-    [Fact]
-    public void A_task_dated_before_its_parent_branches_off_at_the_parent()
+    public void Children_follow_the_order_they_were_started_and_the_list_order_breaks_ties()
     {
         var p = Project("P", At(2, 1));
-        p.AddChild("Earlier", At(1, 1));
+        p.AddChild("Later", At(2, 5));
+        p.AddChild("Earlier than the project", At(1, 1));
+        p.AddChild("Same time A", At(2, 3));
+        p.AddChild("Same time B", At(2, 3));
+
+        Assert.Equal(["P", "├Earlier than the project", "├Same time A", "├Same time B", "└Later"], Build([p]).Rows.Select(Describe));
+    }
+
+    [Fact]
+    public void A_done_task_stays_in_its_place_with_no_row_of_its_own_for_the_tick()
+    {
+        var p = Project("P", At(1, 1));
+        var task = p.AddChild("Task", At(1, 2));
+        task.AddChild("Step", At(1, 2)).Done = At(1, 3);
+        task.Done = At(3, 1);
 
         var layout = Build([p]);
-        Assert.Equal(["#2026-02", "+P", "+Earlier", "#2026-03", "now"], layout.Rows.Select(Describe));
+        Assert.Equal(["P", "└Task", " └Step"], layout.Rows.Select(Describe));
+        Assert.All(layout.Rows, r => Assert.Equal(r.Node!.Created, r.Time));
+    }
+
+    [Fact]
+    public void The_date_shows_on_the_first_row_of_each_day_and_again_after_a_gap()
+    {
+        var p = Project("P", At(1, 1, 9));
+        p.AddChild("Same day", At(1, 1, 11));
+        p.AddChild("Next day", At(1, 2, 9));
+        var q = Project("Q", At(1, 2, 10));
+
+        var rows = Build([p, q]).Rows;
+        Assert.Equal([true, false, true, false, true], rows.Select(r => r.FirstOfDay));
+    }
+
+    [Fact]
+    public void Closing_a_row_hides_what_is_under_it_and_counts_it()
+    {
+        var p = Project("P", At(1, 1));
+        var task = p.AddChild("Task", At(1, 2));
+        task.AddChild("Open sub-task", At(1, 4)).AddChild("Deeper", At(1, 5));
+        task.AddChild("Done sub-task", At(1, 5)).Done = At(1, 6);
+        p.AddChild("Next", At(1, 7));
+
+        var layout = Build([p], new HashSet<string> { task.Id });
+        Assert.Equal(["P", "├Task", "└Next"], layout.Rows.Select(Describe));
+        var row = layout.Rows[1];
+        Assert.True(row.Collapsed);
+        Assert.True(row.HasChildren);
+        Assert.False(row.ChildrenBelow);
+        Assert.Equal(3, row.HiddenCount);
+        Assert.Equal(1, row.HiddenDone);
+        Assert.Equal(2, layout.Columns);
     }
 
     [Fact]
@@ -226,6 +200,7 @@ public class ProjectRootsTests : IDisposable
 
         var active = Build([old, current]);
         Assert.DoesNotContain(active.Rows, r => r.Project == old);
+        Assert.DoesNotContain(active.Rows, r => r.Kind == RootRowKind.Gap);
         var all = Build([old, current], all: true);
         Assert.Contains(all.Rows, r => r.Project == old);
         Assert.Equal(1, active.Rows.First(r => r.Project == current).ColourIndex);
@@ -237,7 +212,7 @@ public class ProjectRootsTests : IDisposable
     {
         var layout = Build([]);
         Assert.Empty(layout.Rows);
-        Assert.Equal(0, layout.Lanes);
+        Assert.Equal(0, layout.Columns);
     }
 
     // ---- TODO.md import ----------------------------------------------------------------------------------------
@@ -428,7 +403,7 @@ public class ProjectRootsTests : IDisposable
             var layout = ProjectRoots.Build(store.Projects, new RootOptions(None, IncludeArchived: true));
             var panel = new StackPanel { Width = 1000, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
             panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
-            foreach (var row in layout.Rows.TakeLast(50)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Lanes, new StubHost()) });
+            foreach (var row in layout.Rows.TakeLast(50)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Columns, new StubHost()) });
             Render(panel, "session-tasks-real.png");
         });
     }
@@ -465,11 +440,11 @@ public class ProjectRootsTests : IDisposable
     [Fact]
     public void The_rows_draw_each_project_in_its_colour() => OnSta(() =>
     {
-        var layout = ProjectRoots.Build(Sample(), new RootOptions(None, IncludeArchived: true, Now: At(2, 21, 9)));
+        var layout = ProjectRoots.Build(Sample(), new RootOptions(None, IncludeArchived: true));
         var host = new StubHost();
         var panel = new StackPanel { Width = 900, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
         panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
-        foreach (var row in layout.Rows) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Lanes, host) });
+        foreach (var row in layout.Rows) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Columns, host) });
         var pixels = Render(panel, "project-roots-rows.png");
 
         // Projects take the Timeline's branch colours in the order they were started: Site visit, Raptor, AgentHub.

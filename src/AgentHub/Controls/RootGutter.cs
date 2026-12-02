@@ -11,26 +11,26 @@ using Size = System.Windows.Size;
 namespace AgentHub.Controls;
 
 /// <summary>
-/// Draws one row's share of the project roots (see <see cref="ProjectRoots"/>): every root running through the row, the
-/// curve where a root branches off its parent, and the row's markers. Each project has one colour (the Timeline's branch
-/// colours); projects draw thick, tasks thinner, sub-tasks thinnest, and a root carrying on past its tick only to feed
-/// what grows under it is drawn faint.
+/// Draws one row's share of the project outline (see <see cref="ProjectRoots"/>): the ancestors' lines passing by, the
+/// parent's line branching into this row's node (├ or └), the node, its line on down to its children, and the twig out
+/// to its box. Every line stays in its own column, so nothing crosses. One colour per project (the Timeline's branch
+/// colours); the project's own line is thickest.
 /// </summary>
 public sealed class RootGutter : FrameworkElement
 {
-    public const double LaneWidth = 16;
-    private const double LeftPad = 10;
-    private const double RightPad = 8;
+    public const double ColumnWidth = 18;
+    private const double LeftPad = 12;
+    private const double RightPad = 10;
+    private const double Corner = 5;
 
     private static readonly Brush Hole = Frozen(Color.FromRgb(0x0A, 0x11, 0x1B));
-    private static readonly Brush TickBrush = Frozen(Color.FromRgb(0x06, 0x0B, 0x12));
-    private static readonly Pen TickPen = FrozenPen(TickBrush, 1.8);
+    private static readonly Pen TickPen = FrozenPen(Frozen(Color.FromRgb(0x06, 0x0B, 0x12)), 1.8);
 
     public static readonly DependencyProperty RowProperty = DependencyProperty.Register(
         nameof(Row), typeof(RootRow), typeof(RootGutter), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty LanesProperty = DependencyProperty.Register(
-        nameof(Lanes), typeof(int), typeof(RootGutter),
+    public static readonly DependencyProperty ColumnsProperty = DependencyProperty.Register(
+        nameof(Columns), typeof(int), typeof(RootGutter),
         new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
 
     public RootRow? Row
@@ -39,116 +39,104 @@ public sealed class RootGutter : FrameworkElement
         set => SetValue(RowProperty, value);
     }
 
-    /// <summary>Lanes in the whole layout, so every row's gutter has the same width and the text lines up.</summary>
-    public int Lanes
+    /// <summary>Columns in the whole outline (deepest level + 1), so every row's gutter has the same width and the boxes line up.</summary>
+    public int Columns
     {
-        get => (int)GetValue(LanesProperty);
-        set => SetValue(LanesProperty, value);
+        get => (int)GetValue(ColumnsProperty);
+        set => SetValue(ColumnsProperty, value);
     }
 
-    public static double WidthFor(int lanes) => LeftPad + LaneWidth * Math.Max(0, lanes - 1) + RightPad + 6;
+    public static double WidthFor(int columns) => LeftPad + ColumnWidth * Math.Max(0, columns - 1) + RightPad;
 
     /// <summary>A project's colour by its <see cref="RootRow.ColourIndex"/>: the Timeline's branch colours, trunk grey left out.</summary>
     public static Brush ProjectBrush(int colourIndex) => TimelineGutter.LaneBrush(colourIndex + 1);
 
-    public static double X(int lane) => LeftPad + lane * LaneWidth;
+    public static double X(int column) => LeftPad + column * ColumnWidth;
 
-    protected override Size MeasureOverride(Size availableSize) => new(WidthFor(Lanes), 0);
+    protected override Size MeasureOverride(Size availableSize) => new(WidthFor(Columns), 0);
 
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
-        if (Row is not { } row || ActualHeight <= 0) return;
+        if (Row is not { Kind: RootRowKind.Node, Node: { } node } row || ActualHeight <= 0) return;
         var h = ActualHeight;
         var y = Math.Round(h / 2);
+        var brush = ProjectBrush(row.ColourIndex);
+        var x = X(row.Depth);
 
-        // The twig from the row's node out to its box, under the roots it crosses.
-        if (row.Node is not null && row.Kind is RootRowKind.Start or RootRowKind.End)
-        {
-            var twig = new Pen(Faint(ProjectBrush(row.ColourIndex), row.Kind == RootRowKind.Start ? 0.7 : 0.35), row.Kind == RootRowKind.Start ? 1.5 : 1);
-            twig.Freeze();
-            dc.DrawLine(twig, new Point(X(row.Lane), y), new Point(ActualWidth, y));
-        }
+        // The twig out to the box: nothing else runs right of the node, so it crosses nothing.
+        dc.DrawLine(FrozenPen(Faint(brush, node.IsDone ? 0.35 : 0.6), 1.5), new Point(x, y), new Point(ActualWidth, y));
 
-        // Lines next, markers over them.
-        foreach (var line in row.Lines)
+        for (var k = 0; k < row.Guides.Count; k++)
         {
-            var pen = PenFor(line);
-            var x = X(line.Lane);
-            var top = line.FromTop ? 0 : y;
-            var bottom = line.ToBottom ? h : y;
-            if (line.ForkFrom >= 0)
+            var pen = PenFor(brush, k);
+            var gx = X(k);
+            switch (row.Guides[k])
             {
-                // Out of the parent's root above, bending down into this node: a root branching sideways.
-                var px = X(line.ForkFrom);
-                var fork = new StreamGeometry();
-                using (var g = fork.Open())
-                {
-                    g.BeginFigure(new Point(px, 0), false, false);
-                    g.BezierTo(new Point(px, y * 0.85), new Point(px + (x - px) * 0.25, y), new Point(x, y), true, true);
-                }
-                fork.Freeze();
-                dc.DrawGeometry(null, pen, fork);
-            }
-            if (bottom > top) dc.DrawLine(pen, new Point(x, top), new Point(x, bottom));
-        }
-
-        foreach (var line in row.Lines)
-        {
-            var x = X(line.Lane);
-            var brush = ProjectBrush(line.ColourIndex);
-            var c = new Point(x, y);
-            switch (line.Marker)
-            {
-                case RootMarker.Project:
-                    dc.DrawEllipse(Hole, new Pen(brush, 3), c, 6.5, 6.5);
-                    dc.DrawEllipse(brush, null, c, 2.5, 2.5);
+                case GuideKind.Through:
+                    dc.DrawLine(pen, new Point(gx, 0), new Point(gx, h));
                     break;
-                case RootMarker.Task:
-                    var r = line.Depth <= 1 ? 4.5 : 3.5;
-                    dc.DrawEllipse(Hole, new Pen(brush, 2), c, r, r);
+                case GuideKind.Tee:
+                    dc.DrawLine(pen, new Point(gx, 0), new Point(gx, h));
+                    dc.DrawGeometry(null, PenFor(brush, k + 1), Branch(gx, x, y, fromAbove: false));
                     break;
-                case RootMarker.Done:
-                    dc.DrawEllipse(brush, null, c, 6.5, 6.5);
-                    var tick = new StreamGeometry();
-                    using (var g = tick.Open())
-                    {
-                        g.BeginFigure(new Point(x - 3.2, y + 0.2), false, false);
-                        g.LineTo(new Point(x - 0.9, y + 2.6), true, true);
-                        g.LineTo(new Point(x + 3.4, y - 2.6), true, true);
-                    }
-                    tick.Freeze();
-                    dc.DrawGeometry(null, TickPen, tick);
-                    break;
-                case RootMarker.Cap:
-                    dc.DrawEllipse(Faint(brush), null, c, 2.2, 2.2);
-                    break;
-                case RootMarker.Open:
-                    var arrow = new StreamGeometry();
-                    using (var g = arrow.Open())
-                    {
-                        g.BeginFigure(new Point(x - 4, y - 2), true, true);
-                        g.LineTo(new Point(x + 4, y - 2), true, true);
-                        g.LineTo(new Point(x, y + 4), true, true);
-                    }
-                    arrow.Freeze();
-                    dc.DrawGeometry(brush, null, arrow);
+                case GuideKind.Elbow:
+                    dc.DrawGeometry(null, pen, Branch(gx, x, y, fromAbove: true));
                     break;
             }
+        }
+        if (row.ChildrenBelow) dc.DrawLine(PenFor(brush, row.Depth), new Point(x, y), new Point(x, h));
+
+        var c = new Point(x, y);
+        if (node.IsDone)
+        {
+            var r = row.Depth == 0 ? 7.5 : 6.5;
+            dc.DrawEllipse(brush, null, c, r, r);
+            var tick = new StreamGeometry();
+            using (var g = tick.Open())
+            {
+                g.BeginFigure(new Point(x - 3.2, y + 0.2), false, false);
+                g.LineTo(new Point(x - 0.9, y + 2.6), true, true);
+                g.LineTo(new Point(x + 3.4, y - 2.6), true, true);
+            }
+            tick.Freeze();
+            dc.DrawGeometry(null, TickPen, tick);
+        }
+        else if (row.Depth == 0)
+        {
+            dc.DrawEllipse(Hole, FrozenPen(brush, 3), c, 6.5, 6.5);
+            dc.DrawEllipse(brush, null, c, 2.5, 2.5);
+        }
+        else
+        {
+            var r = row.Depth == 1 ? 4.5 : 3.5;
+            dc.DrawEllipse(Hole, FrozenPen(brush, 2), c, r, r);
         }
     }
 
-    private static Pen PenFor(RootLine line)
+    /// <summary>From the parent's column into the node: across from the line (├), or down and round the corner (└).</summary>
+    private static Geometry Branch(double fromX, double toX, double y, bool fromAbove)
     {
-        var brush = ProjectBrush(line.ColourIndex);
-        var width = line.Depth switch { 0 => 3.0, 1 => 2.0, _ => 1.5 };
-        var pen = new Pen(line.AfterDone ? Faint(brush) : brush, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        if (line.AfterDone) pen.DashStyle = new DashStyle([2, 2], 0);
-        pen.Freeze();
-        return pen;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            if (fromAbove)
+            {
+                ctx.BeginFigure(new Point(fromX, 0), false, false);
+                ctx.LineTo(new Point(fromX, y - Corner), true, true);
+                ctx.QuadraticBezierTo(new Point(fromX, y), new Point(fromX + Corner, y), true, true);
+            }
+            else ctx.BeginFigure(new Point(fromX, y), false, false);
+            ctx.LineTo(new Point(toX, y), true, true);
+        }
+        g.Freeze();
+        return g;
     }
 
-    private static Brush Faint(Brush brush, double opacity = 0.4)
+    /// <summary>A column's line: the project's thickest, tasks thinner, sub-tasks thinnest.</summary>
+    private static Pen PenFor(Brush brush, int column) => FrozenPen(brush, column switch { 0 => 2.5, 1 => 2.0, _ => 1.5 });
+
+    private static Brush Faint(Brush brush, double opacity)
     {
         var b = brush.Clone();
         b.Opacity = opacity;

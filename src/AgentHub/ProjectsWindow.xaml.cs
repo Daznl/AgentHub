@@ -64,16 +64,16 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
         var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show);
         var layout = ProjectRoots.Build(_store.Projects, options);
-        var views = layout.Rows.Select(r => new RootRowView(r, layout.Lanes, this)).ToList();
+        var views = layout.Rows.Select(r => new RootRowView(r, layout.Columns, this)).ToList();
         RootList.ItemsSource = views;
         EmptyHint.Visibility = _store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        RootRowView? selectedView = _selected is { } s ? views.FirstOrDefault(v => v.Row.Kind == RootRowKind.Start && v.Node?.Id == s.Node) : null;
+        RootRowView? selectedView = _selected is { } s ? views.FirstOrDefault(v => v.Row.Kind == RootRowKind.Node && v.Node?.Id == s.Node) : null;
         RootList.SelectedItem = selectedView;
         _rebuilding = false;
 
         RootList.UpdateLayout();
-        var target = reveal is not null ? views.LastOrDefault(v => v.Row.Kind == RootRowKind.Start && v.Node?.Id == reveal) : null;
+        var target = reveal is not null ? views.FirstOrDefault(v => v.Row.Kind == RootRowKind.Node && v.Node?.Id == reveal) : null;
         if (scrollToNow && views.Count > 0) RootList.ScrollIntoView(views[^1]);
         else if (target is not null) RootList.ScrollIntoView(target);
         else scroller?.ScrollToVerticalOffset(offset);
@@ -99,7 +99,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var since = DateTimeOffset.Now.AddDays(-30);
         var recent = all.Count(n => n.Done is { } d && d >= since);
         SummaryText.Text = projects.Count == 0
-            ? "Each project is a root. Tasks branch off it when you add them and get a tick when done. Oldest at the top, now at the bottom."
+            ? "Each project is its own block. Tasks sit under it, sub-tasks under them, and each gets a tick when done. Oldest at the top, now at the bottom."
             : $"{active} active project{(active == 1 ? "" : "s")}{(projects.Count > active ? $", {projects.Count - active} archived" : "")} · {open} open · {recent} done in the last 30 days";
     }
 
@@ -136,24 +136,11 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void RootList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_rebuilding) return;
-        if (RootList.SelectedItem is RootRowView { Node: { } node, Row.Project: { } project, Row.Kind: RootRowKind.Start or RootRowKind.End } view)
-        {
+        if (RootList.SelectedItem is RootRowView { Node: { } node, Row.Project: { } project, Row.Kind: RootRowKind.Node })
             _selected = (project.Id, node.Id);
-            // A done row stands for its task: select the task's own row when it is in the list.
-            if (view.Row.Kind == RootRowKind.End)
-            {
-                var start = RootList.Items.Cast<RootRowView>().FirstOrDefault(v => v.Row.Kind == RootRowKind.Start && v.Node?.Id == node.Id);
-                if (start is not null)
-                {
-                    _rebuilding = true;
-                    RootList.SelectedItem = start;
-                    _rebuilding = false;
-                }
-            }
-        }
         else if (RootList.SelectedItem is RootRowView)
         {
-            // Month and Now rows are headings, not things to select.
+            // The gap between projects is not something to select.
             _rebuilding = true;
             RootList.SelectedItem = e.RemovedItems.Count > 0 ? e.RemovedItems[0] : null;
             _rebuilding = false;
