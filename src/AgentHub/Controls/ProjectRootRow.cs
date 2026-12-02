@@ -171,10 +171,13 @@ public sealed class ProjectRootRow : Border
 
         if (row.Depth == 0 && node.Archived)
             panel.Children.Add(Badge("archived", Muted));
-        if (row.Depth == 0 && !string.IsNullOrWhiteSpace(node.Folder))
+        // The folder's name, unless the project is already called that.
+        if (row.Depth == 0 && !string.IsNullOrWhiteSpace(node.Folder)
+            && System.IO.Path.GetFileName(node.Folder.TrimEnd('\\', '/')) is { Length: > 0 } folderName
+            && !string.Equals(folderName, node.Title.Trim(), StringComparison.OrdinalIgnoreCase))
             panel.Children.Add(new TextBlock
             {
-                Text = "  " + System.IO.Path.GetFileName(node.Folder.TrimEnd('\\', '/')),
+                Text = "  " + folderName,
                 Foreground = Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, ToolTip = node.Folder,
             });
         if (!string.IsNullOrWhiteSpace(node.Notes))

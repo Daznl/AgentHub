@@ -105,6 +105,8 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <ComboBox x:Name="ShowCombo" Width="220" Margin="0,0,8,0" SelectionChanged="ShowCombo_SelectionChanged" AutomationProperties.Name="Show"
                           ToolTip="Which projects to draw: the active ones, all of them (archived too), or one" />
+                <Button x:Name="ImportReposBtn" Click="ImportRepos_Click" Content="⬇ Repositories" Margin="0,0,8,0" Padding="10,6" FontSize="12"
+                        ToolTip="Make a project for every registered repository (started at its first commit, archived when quiet for 90 days) with the tasks of its TODO.md, and if you like its merged pull requests as done tasks. Again later adds only what is new." />
                 <Button Click="CollapseAll_Click" Content="⊟ Close all" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Close every project: one row each, with what is under it counted" />
                 <Button Click="ExpandAll_Click" Content="⊞ Open all" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Open everything" />
                 <Button Click="Now_Click" Content="⤓ Now" Margin="0,0,8,0" Padding="10,6" FontSize="12" ToolTip="Scroll to now, the bottom of the roots" />

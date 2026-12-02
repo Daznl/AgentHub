@@ -19,6 +19,12 @@ Decisions taken without asking:
 
 Checked: 14 new tests, whole suite green (493 passed, 10 skipped), 0 warnings. The window was looked at only off screen (`C:\data\agenthub\uitest\projects\projects-window.png`, `project-roots-rows.png`), not on the owner's screen, and it is not on the taskbar install.
 
+Merged as pull request 34 and put on the taskbar install (`859c2f3`).
+
+**Follow-up, branch `feature/import-repo-projects`:** the owner asked whether it pulls in the current repositories; it did not. Now **⬇ Repositories** (`RepoProjectImport`) makes a project per registered repository: first commit as start, archived after 90 quiet days, `TODO.md` tasks, and on **Yes** merged pull requests as done tasks. First live try put every pull request straight under its project: two rows each, a flood (50 in contractor-management alone), so they now hang under one closed **Merged pull requests** task. Live run over the owner's 10 repositories into `C:\data\agenthub\tests\repo-import-real` (`Live_the_registered_repositories_import_into_projects`, `AGENTHUB_LIVE_REPOS=1`); picture `C:\data\agenthub\uitest\projects\repo-import-real.png`. The owner's real projects folder was not touched.
+
+Watch for: the deploy script's plain `dotnet` resolves to `C:\Program Files\dotnet`, which has no SDK on this computer; put `C:\Tools\dotnet` first on `PATH` for the deploy.
+
 Next: the owner's look and feedback; then the hook into the Timeline tree (a project's folder names its repository).
 
 ## Side piece, 2026-12-01: repository story

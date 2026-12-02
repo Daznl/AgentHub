@@ -236,6 +236,118 @@ public class ProjectRootsTests : IDisposable
         Assert.Equal(["Schema", "Endpoints", "Tests"], p.Children[0].Children.Select(c => c.Title));
     }
 
+    // ---- Repositories ------------------------------------------------------------------------------------------
+
+    private static RepoFacts Facts(DateTimeOffset? last, params MergedPullRequest[] prs) => new(
+        "raptor", @"C:\Projects\raptor", At(1, 3), last,
+        TodoDocument.Parse("- [ ] Export\n  - [x] Schema\n"), prs);
+
+    [Fact]
+    public void A_repository_project_starts_at_its_first_commit_and_is_archived_when_quiet()
+    {
+        var now = At(9, 1);
+        var busy = new PlanNode { Title = "raptor" };
+        RepoProjectImport.Start(busy, Facts(At(8, 20)), now);
+        Assert.Equal(At(1, 3), busy.Created);
+        Assert.Equal(@"C:\Projects\raptor", busy.Folder);
+        Assert.False(busy.Archived);
+
+        var quiet = new PlanNode { Title = "raptor" };
+        RepoProjectImport.Start(quiet, Facts(At(5, 1)), now);
+        Assert.True(quiet.Archived);
+    }
+
+    [Fact]
+    public void Merged_pull_requests_become_done_tasks_once()
+    {
+        var project = new PlanNode { Title = "raptor", Created = At(1, 3) };
+        var facts = Facts(At(8, 1), new MergedPullRequest(7, "feat: map points", At(2, 1), At(2, 3)), new MergedPullRequest(3, "fix: load", At(1, 10), At(1, 11)));
+        var (todo, prs, group) = RepoProjectImport.AddWork(project, facts, At(9, 1));
+        Assert.Equal((2, 2), (todo, prs));
+        Assert.NotNull(group);
+        Assert.Equal(["Export", RepoProjectImport.PullRequestsTitle], project.Children.Select(c => c.Title));
+        Assert.Equal(["#3 fix: load", "#7 feat: map points"], group.Children.Select(c => c.Title));
+        var pr = group.Children.Single(c => c.Title.StartsWith("#7 "));
+        Assert.Equal(At(2, 1), pr.Created);
+        Assert.Equal(At(2, 3), pr.Done);
+        // The group runs from the first pull request opened to the last merged.
+        Assert.Equal(At(1, 10), group.Created);
+        Assert.Equal(At(2, 3), group.Done);
+
+        Assert.Equal((0, 0, (PlanNode?)null), RepoProjectImport.AddWork(project, facts, At(9, 2)));
+        var later = Facts(At(8, 1), new MergedPullRequest(9, "feat: export", At(3, 1), At(3, 4)));
+        Assert.Equal(1, RepoProjectImport.AddWork(project, later, At(9, 3)).PullRequests);
+        Assert.Equal(At(3, 4), group.Done);
+    }
+
+    [Fact]
+    public void A_project_is_found_by_its_folder_however_it_is_spelled()
+    {
+        var project = new PlanNode { Title = "x", Folder = @"C:\Projects\Raptor\" };
+        Assert.Same(project, RepoProjectImport.ProjectFor([project], @"c:\projects\raptor"));
+        Assert.Null(RepoProjectImport.ProjectFor([project], @"C:\Projects\Raptor2"));
+    }
+
+    [Fact]
+    public void Pull_requests_parse_from_gh_and_bad_entries_are_skipped()
+    {
+        var prs = RepoProjectImport.ParsePullRequests("""
+            [{"number":34,"title":"feat(projects): roots","createdAt":"2026-12-02T03:00:00Z","mergedAt":"2026-12-02T05:00:00Z"},
+             {"number":35,"title":"no dates"}]
+            """);
+        var pr = Assert.Single(prs);
+        Assert.Equal(34, pr.Number);
+        Assert.Equal(new DateTimeOffset(2026, 12, 2, 5, 0, 0, TimeSpan.Zero), pr.Merged);
+        Assert.Empty(RepoProjectImport.ParsePullRequests("not json"));
+    }
+
+    [Fact]
+    public async Task This_repository_reads_its_first_commit_and_last_activity()
+    {
+        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        if (!Directory.Exists(Path.Combine(repo, ".git"))) return;
+        var facts = await RepoProjectImport.ReadAsync(new Services.ProcessRunner(), "AgentHub", repo, pullRequests: false);
+        Assert.NotNull(facts.FirstCommit);
+        Assert.NotNull(facts.LastActivity);
+        Assert.True(facts.FirstCommit < facts.LastActivity);
+        Assert.Null(facts.PullRequests);
+    }
+
+    /// <summary>
+    /// The owner's registered repositories, imported into <c>C:\data\agenthub\tests\repo-import-real</c> (never the real
+    /// projects folder), with pull requests, and drawn to <c>repo-import-real.png</c> when <c>AGENTHUB_RENDER_DIR</c> is set.
+    /// Opt in with <c>AGENTHUB_LIVE_REPOS=1</c>: it reads every repository and asks GitHub.
+    /// </summary>
+    [LiveFact("gh", "AGENTHUB_LIVE_REPOS")]
+    public async Task Live_the_registered_repositories_import_into_projects()
+    {
+        var settings = await new Services.SettingsService().LoadAsync();
+        var root = @"C:\data\agenthub\tests\repo-import-real";
+        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        var store = new ProjectStore(root);
+        var runner = new Services.ProcessRunner();
+        var closed = new HashSet<string>();
+        foreach (var repo in settings.Repositories.Where(r => Directory.Exists(r.LocalPath)))
+        {
+            var facts = await RepoProjectImport.ReadAsync(runner, repo.Name, repo.LocalPath, pullRequests: true);
+            var project = store.Create(facts.Name, folder: facts.Folder);
+            store.Change(project.Id, p =>
+            {
+                RepoProjectImport.Start(p, facts, PlanNode.Now());
+                if (RepoProjectImport.AddWork(p, facts, PlanNode.Now()).NewGroup is { } g) closed.Add(g.Id);
+            });
+        }
+        Assert.NotEmpty(store.Projects);
+        OnSta(() =>
+        {
+            var layout = ProjectRoots.Build(store.Projects, new RootOptions(closed, IncludeArchived: true));
+            var panel = new StackPanel { Width = 1000, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
+            panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
+            foreach (var row in layout.Rows.TakeLast(60)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Lanes, new StubHost()) });
+            Render(panel, "repo-import-real.png");
+        });
+    }
+
     // ---- Drawing -----------------------------------------------------------------------------------------------
 
     /// <summary>A year of made-up work in three projects, one archived, for the drawings.</summary>

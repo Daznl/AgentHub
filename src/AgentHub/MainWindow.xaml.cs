@@ -632,7 +632,7 @@ public partial class MainWindow : Window
     {
         if (_projectsWindow is null)
         {
-            _projectsWindow = new ProjectsWindow { Owner = this };
+            _projectsWindow = new ProjectsWindow(repositories: () => _settings.Repositories.Select(r => (r.Name, r.LocalPath)).ToList()) { Owner = this };
             _projectsWindow.Closed += (_, _) => _projectsWindow = null;
             _projectsWindow.Show();
         }
