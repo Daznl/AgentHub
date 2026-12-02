@@ -39,6 +39,10 @@ public sealed class PlanNode
     [JsonPropertyName("waiting"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Waiting { get; set; }
 
+    /// <summary>Postponed by hand: on hold, with everything open under it, until taken off hold.</summary>
+    [JsonPropertyName("onHold"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnHold { get; set; }
+
     /// <summary>The ids of the nodes, in any project, this one waits on: dependent while any of them is unfinished.</summary>
     [JsonPropertyName("waitsOn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? WaitsOn { get; set; }

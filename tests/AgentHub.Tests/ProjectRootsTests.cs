@@ -479,6 +479,9 @@ public class ProjectRootsTests : IDisposable
         var old = Project("Site visit", At(1, 2, 7));
         old.AddChild("Book flights", At(1, 2, 8)).Done = At(1, 3, 9);
         old.Done = At(1, 15, 12);
+        var later = hub.AddChild("Dark theme polish", At(2, 22, 9));
+        later.OnHold = true;
+        later.AddChild("Scrollbar colours", At(2, 22, 10));
         old.Archived = true;
         return [raptor, hub, old];
     }
@@ -542,6 +545,7 @@ public class ProjectRootsTests : IDisposable
         public void StartLink(PlanNode project, PlanNode node) { }
         public void SetWaiting(PlanNode project, PlanNode node, bool waiting) { }
         public void ClearWaits(PlanNode project, PlanNode node) { }
+        public void SetOnHold(PlanNode project, PlanNode node, bool onHold) { }
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject

@@ -176,6 +176,44 @@ public class PlanStatesTests : IDisposable
     }
 
     [Fact]
+    public void On_hold_covers_everything_open_under_it_until_done()
+    {
+        var p = Project("P");
+        var held = p.AddChild("Held", At(1, 2));
+        held.OnHold = true;
+        var sub = held.AddChild("Sub", At(1, 3));
+        sub.Waiting = true;
+        var finished = held.AddChild("Finished", At(1, 4));
+        finished.Done = At(1, 5);
+
+        var states = new StateMap([p]);
+        Assert.Equal(TaskState.OnHold, states.Of(held));
+        Assert.Equal(TaskState.OnHold, states.Of(sub));
+        Assert.Equal(TaskState.Complete, states.Of(finished));
+        Assert.Equal(TaskState.OnHold, states.Of(p));
+
+        held.OnHold = false;
+        Assert.Equal(TaskState.Waiting, new StateMap([p]).Of(held));
+    }
+
+    [Fact]
+    public void A_parent_is_active_before_dependent_before_on_hold()
+    {
+        var p = Project("P");
+        var hold = p.AddChild("Hold", At(1, 2));
+        hold.OnHold = true;
+        var wait = p.AddChild("Wait", At(1, 3));
+        wait.Waiting = true;
+        var go = p.AddChild("Go", At(1, 4));
+
+        Assert.Equal(TaskState.Active, new StateMap([p]).Of(p));
+        go.Done = At(1, 5);
+        Assert.Equal(TaskState.Waiting, new StateMap([p]).Of(p));
+        wait.Done = At(1, 6);
+        Assert.Equal(TaskState.OnHold, new StateMap([p]).Of(p));
+    }
+
+    [Fact]
     public void A_link_to_a_deleted_task_is_ignored()
     {
         var p = Project("P");

@@ -204,6 +204,11 @@
                                      ToolTip="When it was ticked off, as yyyy-MM-dd HH:mm. A task with sub-tasks takes the date its last one was done."
                                      LostKeyboardFocus="DoneBox_LostKeyboardFocus" KeyDown="CommitOnEnter" />
 
+                            <CheckBox x:Name="HoldCheck" Margin="0,10,0,0" Click="HoldCheck_Click" AutomationProperties.Name="On hold"
+                                      ToolTip="Postponed: blue, with everything open under it, until taken off hold (H)">
+                                <TextBlock Text="On hold (postponed)" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                            </CheckBox>
+
                             <TextBlock Text="Waits on" Style="{StaticResource FieldLabel}" />
                             <CheckBox x:Name="WaitingCheck" Margin="0,2,0,6" Click="WaitingCheck_Click" AutomationProperties.Name="Waiting on something else"
                                       ToolTip="Dependent on something the tree does not name: a person, a supplier. Red until you clear it.">

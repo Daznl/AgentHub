@@ -7,6 +7,8 @@ public enum TaskState
     Active,
     /// <summary>Red: waits on another task, or on something the tree does not name.</summary>
     Waiting,
+    /// <summary>Blue: postponed by hand, itself or a task above it.</summary>
+    OnHold,
     /// <summary>Gold: done, and so is everything under it.</summary>
     Complete,
 }
@@ -69,9 +71,9 @@ public static class PlanStates
 }
 
 /// <summary>
-/// The state of every node across all projects, worked out once per drawing. Complete when done; otherwise dependent when
-/// it waits by hand or on an unfinished node; otherwise a node without sub-tasks is active, and one with them is active
-/// when any open sub-task is, and dependent when every open one waits.
+/// The state of every node across all projects, worked out once per drawing. Complete when done; otherwise on hold when it
+/// or a task above it is; otherwise dependent when it waits by hand or on an unfinished node; otherwise a node without
+/// sub-tasks is active, and one with them is active when any open sub-task is, else dependent when any waits, else on hold.
 /// </summary>
 public sealed class StateMap
 {
@@ -102,15 +104,27 @@ public sealed class StateMap
         if (_states.TryGetValue(node.Id, out var known)) return known;
         TaskState state;
         if (node.IsDone) state = TaskState.Complete;
+        else if (Held(node)) state = TaskState.OnHold;
         else if (WaitsItself(node)) state = TaskState.Waiting;
         else if (node.Children.Count == 0) state = TaskState.Active;
         else
         {
+            // Anything that can move makes it active; else anything waiting makes it dependent; else it is all on hold.
             var open = node.Children.Select(Of).Where(s => s != TaskState.Complete).ToList();
-            state = open.Count > 0 && open.All(s => s == TaskState.Waiting) ? TaskState.Waiting : TaskState.Active;
+            state = open.Count == 0 || open.Contains(TaskState.Active) ? TaskState.Active
+                : open.Contains(TaskState.Waiting) ? TaskState.Waiting
+                : TaskState.OnHold;
         }
         _states[node.Id] = state;
         return state;
+    }
+
+    /// <summary>On hold by hand, or under a task that is.</summary>
+    public bool Held(PlanNode node)
+    {
+        for (PlanNode? n = node; n is not null; n = Parent(n))
+            if (n.OnHold) return true;
+        return false;
     }
 
     /// <summary>Waits by hand, or on a node that is not finished yet. Links to deleted nodes are ignored.</summary>
