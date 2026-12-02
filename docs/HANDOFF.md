@@ -29,6 +29,10 @@ Merged as pull request 35, deployed (`989dc81`). The owner ran it with pull requ
 
 Watch for: the deploy script's plain `dotnet` resolves to `C:\Program Files\dotnet`, which has no SDK on this computer; put `C:\Tools\dotnet` first on `PATH` for the deploy.
 
+Merged as pull request 36, deployed (`9224cd2`). The owner said projects and tasks must not cross over each other, each gets its own space, and chose "project blocks, outline".
+
+**Branch `feature/project-outline`:** `ProjectRoots` is now an outline: each project a block (gap row between), each task followed straight away by its sub-tasks, guides ├ │ └ per ancestor column, boxes indented by depth. Gone: lanes, month and Now rows, ✓ rows and shared tick rows; the done date sits in the box. **⤓ Now** stays, scrolling to the newest project at the bottom. Pictures: `C:\data\agenthub\renders\project-roots-rows.png`, `projects-window.png`.
+
 Next: the owner's look and feedback; then the hook into the Timeline tree (a project's folder names its repository).
 
 ## Side piece, 2026-12-01: repository story

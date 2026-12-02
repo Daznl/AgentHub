@@ -92,10 +92,11 @@
 
 ## Projects (included)
 
-- [x] 🌳 Projects: every project's tasks and sub-tasks as roots on a time line, ticked off, closed and opened, dates on the left, kept in `C:\data\agenthub\projects`
+- [x] 🌳 Projects: every project's tasks and sub-tasks as a tree, ticked off, closed and opened, dates on the left, kept in `C:\data\agenthub\projects`
 - [x] Import a project folder's `TODO.md`
 - [x] ⬇ Repositories: a project per registered repository, a task per coding session (summarised by Claude Code from the owner's messages), and its `TODO.md`; nothing from GitHub
-- [x] Tasks as boxes on the tree; simultaneous ticks share a row
+- [x] Tasks as boxes on the tree
+- [x] Each project its own block, laid out as an outline (each task directly above its sub-tasks), so nothing crosses
 - [ ] Hook the projects into the Timeline tree and the 3D world (a project's folder ties it to a repository)
 - [ ] Link a task to the sessions and commits that did it
 
