@@ -17,7 +17,7 @@ public static class TaskPaint
     private static readonly Brush GoldFill = Metal("#FFF1B8", "#E9C054", "#C3911F", "#E2B443");
     private static readonly Brush ActiveFill = Metal("#A8E6BD", "#4FB37E", "#2F8A5A", "#3F9D6A");
     private static readonly Brush WaitingFill = Metal("#B5504B", "#9A302C", "#7F2220", "#8E2A26");
-    private static readonly Brush HoldFill = Metal("#8DB4E8", "#4A7FC4", "#2F5F9E", "#3D6FAF");
+    private static readonly Brush HoldFill = Metal("#A9DDFB", "#3C9BE0", "#1F73B8", "#2E86C8");
 
     private static readonly Brush DarkText = Solid("#2A1A04"), GreenText = Solid("#05200F"), LightText = Solid("#FFF1EE");
 
