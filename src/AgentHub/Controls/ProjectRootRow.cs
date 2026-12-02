@@ -196,11 +196,10 @@ public sealed class ProjectRootRow : Border
         Right(add);
         if (cell.HasChildren)
         {
-            var toggle = Tool(cell.Collapsed ? "▸" : "▾", cell.Collapsed ? "Open: show what is under it" : "Close: hide what is under it", ink, () => host.ToggleCollapsed(node));
+            var toggle = Tool(cell.Collapsed ? "▸" : "▾", cell.Collapsed ? $"Open: show the {cell.HiddenCount} hidden under it ({cell.HiddenDone} done)" : "Close: hide what is under it", ink, () => host.ToggleCollapsed(node));
             System.Windows.Automation.AutomationProperties.SetName(toggle, (cell.Collapsed ? "Open: " : "Close: ") + title);
             Right(toggle);
         }
-        if (cell.Collapsed) Right(Badge($"+{cell.HiddenCount} · {cell.HiddenDone} done", $"{cell.HiddenCount} hidden under it, {cell.HiddenDone} of them done", ink));
         if (!string.IsNullOrWhiteSpace(node.Notes))
             Right(new TextBlock { Text = "✎", Margin = new Thickness(6, 0, 2, 0), Foreground = ink, Opacity = 0.75, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, ToolTip = node.Notes });
         if (cell.Depth == 0 && node.Archived) Right(Badge("archived", null, ink));
