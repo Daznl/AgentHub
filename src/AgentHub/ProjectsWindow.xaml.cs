@@ -789,8 +789,14 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         Arrows.ShowDrop((t.Row, t.Lane, t.Plan.Depth, $"{where} · {Format(t.Plan.Start)}"));
     }
 
-    private static bool Unchanged((PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Row, int Lane, DropPlan Plan) t) =>
-        t.Plan.Parent.Id == t.Parent?.Id && t.Plan.Start == t.Node.Created;
+    /// <summary>Same parent, same start, and already just before the sibling it would go before: nothing to do.</summary>
+    private static bool Unchanged((PlanNode Project, PlanNode Node, PlanNode? Parent, int FromRow, int Row, int Lane, DropPlan Plan) t)
+    {
+        if (t.Plan.Parent.Id != t.Parent?.Id || t.Plan.Start != t.Node.Created) return false;
+        var order = ProjectRoots.Ordered(t.Plan.Parent).ToList();
+        var at = order.FindIndex(n => n.Id == t.Node.Id);
+        return (at + 1 < order.Count ? order[at + 1].Id : null) == t.Plan.Before?.Id;
+    }
 
     private void RootList_DragLeave(object sender, DragEventArgs e) => Arrows.ShowDrop(null);
 
@@ -805,13 +811,17 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var sameParent = plan.Parent.Id == t.Parent?.Id;
         DateTimeOffset got = default;
         if (sameParent)
-            ChangeNode(t.Project.Id, moved, (_, n, parent) => got = PlanMoves.Move(n, parent, plan.Start));
+            ChangeNode(t.Project.Id, moved, (_, n, parent) =>
+            {
+                if (parent is not null) plan.Place(parent, n);
+                got = PlanMoves.Move(n, parent, plan.Start);
+            });
         else if (plan.Project.Id == t.Project.Id)
             ChangeNode(t.Project.Id, moved, (p, n, parent) =>
             {
                 if (p.Find(plan.Parent.Id)?.Node is not { } newParent || n.Find(newParent.Id) is not null) return;
                 parent?.Children.Remove(n);
-                newParent.Children.Add(n);
+                plan.Place(newParent, n);
                 got = PlanMoves.Move(n, newParent, plan.Start);
             });
         else if (!MoveToProject(t.Project, t.Node, plan, out got)) return;
@@ -836,7 +846,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
             _store.Change(plan.Project.Id, p =>
             {
                 if (p.Find(plan.Parent.Id)?.Node is not { } newParent || p.Find(node.Id) is not null) return;
-                newParent.Children.Add(node);
+                plan.Place(newParent, node);
                 start = PlanMoves.Move(node, newParent, plan.Start);
                 added = true;
             });

@@ -250,7 +250,18 @@ public static class PlanCascade
 }
 
 /// <summary>Where a dragged task would land: its project, its new parent, its level in the column and its start.</summary>
-public sealed record DropPlan(PlanNode Project, PlanNode Parent, int Depth, DateTimeOffset Start);
+/// <summary>Where a dragged task would land: its project, its new parent, its level in the column, its start, and the sibling it goes just before (null: after them all).</summary>
+public sealed record DropPlan(PlanNode Project, PlanNode Parent, int Depth, DateTimeOffset Start, PlanNode? Before = null)
+{
+    /// <summary>Puts <paramref name="node"/> into <see cref="Parent"/>'s list just before <see cref="Before"/> (or last): siblings that start at the same moment keep the list's order.</summary>
+    public void Place(PlanNode parent, PlanNode node)
+    {
+        parent.Children.Remove(node);
+        var at = Before is null ? -1 : parent.Children.FindIndex(c => c.Id == Before.Id);
+        if (at < 0) parent.Children.Add(node);
+        else parent.Children.Insert(at, node);
+    }
+}
 
 public static class PlanDrops
 {
@@ -281,8 +292,13 @@ public static class PlanDrops
         var least = Math.Clamp(next?.Depth ?? 1, 1, path.Count);
         var depth = Math.Clamp(wantedDepth, least, path.Count);
         var parent = path[depth - 1];
+        // Between the sibling above the spot and the one below it: by start, and by list order when they start together.
+        var before = next is { Depth: var d } && d == depth ? next.Node : null;
+        var after = depth < path.Count ? path[depth] : null;
         var start = row == fromRow ? node.Created : PlanMoves.DropTime(layout, row, down);
+        if (after is not null && start < after.Created) start = after.Created;
+        if (before is not null && start > before.Created) start = before.Created;
         if (start < parent.Created) start = parent.Created;
-        return new DropPlan(layout.Lanes[lane].Project, parent, depth, start);
+        return new DropPlan(layout.Lanes[lane].Project, parent, depth, start, before);
     }
 }
