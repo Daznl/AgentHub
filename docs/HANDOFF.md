@@ -4,27 +4,31 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
-## Side piece, 2026-12-02 (later): task states
+## Side piece, 2026-12-02 (later): task states, drag and drop
 
-Merged (pull requests 40, 41 and the on-hold one) and installed on the taskbar (`C:\Apps\AgentHub`). Projects backed up before the first install: `C:\data\agenthub\projects-backup-20261202-states`.
+Rewritten 2026-12-02 at the end of the session. Everything is on `main` (pull requests 40 to 56) and installed on the taskbar (`C:\Apps\AgentHub`, commit `7c71f72` before this handoff, check said UP TO DATE). No work is left on a branch. Projects backed up before the first install: `C:\data\agenthub\projects-backup-20261202-states`.
 
-**Follow-ups the same day:** active is metallic green, not orange (owner's ask). A fourth state, purple **on hold** (postponed): set by hand (H, right-click, panel), covers everything open under it; a parent is active if any open child is, else dependent if any waits, else on hold (decided without asking). Arrows stay after ticking, in gold. Zoom (Ctrl + mouse wheel, 20% to 150%) and **States ▾** to hide projects by state, both kept in `view\view.json`. **Active projects** under Show also hides projects on hold (the owner found blue ones there). The dark pop-up menu style now draws tick boxes and icons. Drag a task up or down its column to change its start (sub-tasks move along, never before its parent, projects do not drag; not yet tried with a real mouse, only built and unit-tested). Opening a task again now opens every finished task that waited on it, down the chain and across projects (`PlanCascade`; the owner found a chain stayed gold when its middle was unticked). Dragging sideways sets the level like an outline (sub-task of the box above, or lifted out) and dragging into another column moves the task to that project (`PlanDrops`; the owner tried it: "worked great"). A drop is never further left than the box below the line, so it lands in order and never jumps past the rest of a task's sub-tasks. It lands before the box below the line, so sub-tasks that start at the same moment (as a session's steps do) can be reordered; the owner hit that ("I want one of them to go before the other"). A waiting task makes all its sub-tasks red too, without arrows of their own (`StateMap.Blocked`; asked by the owner). Rows are 42 px (box 28), so boxes stand 14 px apart; the owner asked for more space between tasks. Only a project box has an edge in its colour; task boxes have none (the gutter lines carry the colour), padding keeps the title still when the accent edge shows. On hold is a purple metal (owner's ask, after blue). On hold is a sky-blue metal (the first blue read as purple to the owner). Open idea: at low zoom the dates are too small to read; month markers down the left would help.
+**What the owner asked for, confirmed point by point:** each box filled with its state, slightly metallic: **green** active, **red** dependent, **purple** on hold (postponed), **gold** complete (gold shiniest: "scroll up through the year and see a sea of gold", scroll to the bottom for what is to do and what waits). Leaves are set by hand; a parent's state comes from its children at every level. A gold task can turn active again (a new sub-task, or unticking one), and that carries up the chain; the owner may instead start a new task to keep old work gold. Red clears by itself once the awaited task is gold. A task may wait on something unnamed. Links may cross projects. Ticking a parent ticks all under it. No strike-through. W or right-click › Waits on…, then click the target. Arrows to closed boxes go to the nearest shown box.
 
-**What the owner asked for, confirmed point by point:** each box filled with its state inside its project-coloured edge, slightly metallic: red dependent, orange active, gold complete (gold shiniest: "scroll up through the year and see a sea of gold", scroll to the bottom for what is to do and what waits). Leaves are set by hand; a parent's state comes from its children at every level. Parent orange while any open child can move, red only when all open ones wait. A gold task can turn active again (a new sub-task, or unticking one), and that carries up the chain; the owner may instead start a new task to keep old work gold. Red clears by itself once the awaited task is gold. A task may wait on something unnamed. Links may cross projects. Ticking a parent ticks all under it. No strike-through. W or right-click › Waits on…, then click the target. Arrows to closed boxes go to the nearest shown box.
-
-**Built** (design in `docs/ARCHITECTURE.md`, "Projects"; use in README, "Projects"): `PlanStates` (`Finish`, `Reopen`, `Derive`, `Upgrade`) and `StateMap`; `PlanNode.Waiting` / `WaitsOn`; `TaskPaint` fills; `WaitArrows` overlay; details panel "Waits on" section; header dot and counts per state.
+**Where it stands** (design in `docs/ARCHITECTURE.md`, "Projects"; use in README, "Projects"):
+- States: `PlanStates` (`Finish`, `Reopen`, `Derive`, `Upgrade`), `StateMap` (on hold and waiting both pass down to everything open under a task; `Blocked`), `PlanCascade` (reopening a task reopens finished tasks that waited on it, down the chain and across projects). `PlanNode.Waiting` / `OnHold` / `WaitsOn`.
+- Drawing: `TaskPaint` metals (on hold is purple; the owner tried blue first); `WaitArrows` overlay, arrows kept in gold once done. Only a project's own box has an edge in its colour; task boxes have none, the gutter lines carry the colour (the owner chose to keep the ✓ circles on the lines). Rows 42 px, boxes 28 px, so 14 px between boxes.
+- View: zoom (Ctrl + wheel, 20% to 150%) and **States ▾** to hide projects by state, kept in `view\view.json`; **Active projects** also hides projects on hold.
+- Drag and drop (`PlanMoves`, `PlanDrops`, `DropPlan`): up and down moves a task on the time line, sideways sets its level like an outline, into another column moves it to that project. A drop lands before the box below the line, so sub-tasks that start together can be reordered. The owner tried it: "worked great".
 
 **Decisions taken without asking:**
-- Unticking a parent reopens only the sub-tasks whose done date equals its own (those that completed it); earlier gold stays.
-- Old files: a ticked parent with open children reads as all done (children take its date). The installed app will apply this to the owner's projects on first read after deploy; back up `C:\data\agenthub\projects` first.
-- A finished session from ⬇ Repositories now ticks all its steps (before, unfinished steps stayed open under a ticked task).
-- Any node (a project too) can wait. Arrows stay once either end is done, in gold (owner asked; at first a done task's arrows were hidden).
-- Boxes are now one width per column (all right edges line up), so arrows have a clean gap (`LaneGap` 30) to run in.
-- Links to a deleted task are ignored, not cleaned up.
+- A parent is active if any open child is, else dependent if any waits, else on hold.
+- Unticking a parent reopens only the sub-tasks whose done date equals its own; earlier gold stays.
+- Old files: a ticked parent with open children reads as all done (children take its date).
+- A finished session from ⬇ Repositories ticks all its steps.
+- Any node (a project too) can wait. Links to a deleted task are ignored, not cleaned up.
+- A drop is never further left than the box below the line, so it never jumps past the rest of a task's sub-tasks.
 
-**Checked:** 516 tests passed, 11 skipped, 0 warnings. Window rendered off screen: `C:\data\agenthub\renders\states\projects-window.png`. Not yet seen on screen by the owner.
+**Owner's facts:** the projects are standalone now (moved out of their old folders; 8 of 9 project folders point at locations that no longer exist); the owner wants it kept that way. Their `view.json` hides Complete, which once made a ticked project seem to vanish.
 
-**Next:** owner's look at it in the installed app; then the hook into the Timeline tree.
+**Checked:** 527 tests passed, 11 skipped, 0 warnings. Window rendered off screen (`AGENTHUB_RENDER_WINDOW=1`, `AGENTHUB_RENDER_DIR`): `C:\data\agenthub\renders\states\projects-window.png`.
+
+**Open offers, none accepted yet:** month markers down the left when zoomed out (dates are too small to read at low zoom); point projects at their new folders or clear the old links; **All projects** ignoring the States filter; wrapping a task (drop one on another to make it the parent). Later: the hook into the Timeline tree.
 
 ## Side piece, 2026-12-02: Projects window
 
