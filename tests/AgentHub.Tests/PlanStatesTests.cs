@@ -284,6 +284,16 @@ public class PlanStatesTests : IDisposable
         Assert.Equal(open.Find(inner.Id)!.Value.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2, r.To.Y);
         Assert.True(r.From.Y > r.To.Y);
 
+        // Ticking either end keeps the arrow, no longer holding anything up.
+        waits.Done = At(2, 1);
+        var ticked = WaitArrows.Route(ProjectRoots.Build([p], new RootOptions(new HashSet<string>())), waits, inner);
+        Assert.NotNull(ticked);
+        Assert.False(ticked!.Value.Open);
+        waits.Done = null;
+        inner.Done = At(2, 1);
+        Assert.False(WaitArrows.Route(ProjectRoots.Build([p], new RootOptions(new HashSet<string>())), waits, inner)!.Value.Open);
+        inner.Done = null;
+
         var closed = ProjectRoots.Build([p], new RootOptions(new HashSet<string> { target.Id }));
         var c = WaitArrows.Route(closed, waits, inner)!.Value;
         Assert.Equal(closed.Find(target.Id)!.Value.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2, c.To.Y);
