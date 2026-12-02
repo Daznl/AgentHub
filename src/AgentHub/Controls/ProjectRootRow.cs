@@ -175,12 +175,6 @@ public sealed class ProjectRootRow : Border
 
     private static string Time(DateTimeOffset t) => t.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
 
-    private static string DoneDay(DateTimeOffset t)
-    {
-        var local = t.ToLocalTime();
-        return local.Year == DateTime.Now.Year ? local.ToString("d MMM", CultureInfo.CurrentCulture) : local.ToString("d MMM yy", CultureInfo.CurrentCulture);
-    }
-
     private Border NodeBox(RootRowView view, RootCell cell)
     {
         var node = cell.Node!;
@@ -190,17 +184,6 @@ public sealed class ProjectRootRow : Border
         var ink = TaskPaint.Ink(cell.State, cell.Depth == 0, cell.HasChildren);
         var panel = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
         var title = Short(node.Title);
-
-        var check = new CheckBox
-        {
-            IsChecked = node.IsDone, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = node.IsDone ? "Complete: untick to open it again" : node.Children.Count > 0 ? "Tick off: done now, with everything under it" : "Tick off: done now",
-        };
-        check.SetResourceReference(StyleProperty, "BoxCheck");
-        System.Windows.Automation.AutomationProperties.SetName(check, "Done: " + title);
-        check.Click += (_, _) => host.SetDone(project, node, check.IsChecked == true);
-        DockPanel.SetDock(check, Dock.Left);
-        panel.Children.Add(check);
 
         // Right-hand pieces, outermost first.
         void Right(UIElement e)
@@ -221,19 +204,12 @@ public sealed class ProjectRootRow : Border
         if (!string.IsNullOrWhiteSpace(node.Notes))
             Right(new TextBlock { Text = "✎", Margin = new Thickness(6, 0, 2, 0), Foreground = ink, Opacity = 0.75, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, ToolTip = node.Notes });
         if (cell.Depth == 0 && node.Archived) Right(Badge("archived", null, ink));
+        // The fill says done, waiting or on hold; the details (when, on what) are in the hover text and the panel.
         var waitsOn = states.Targets(node).ToList();
-        var holding = waitsOn.Count(t => !t.IsDone);
-        if (!node.IsDone && node.OnHold) Right(Badge("on hold", "Postponed: on hold with everything open under it. H or right-click takes it off hold.", ink));
-        else if (!node.IsDone && (node.Waiting || holding > 0))
-            Right(Badge(node.Waiting ? "waiting" : $"waits on {holding}", WaitText(node, waitsOn), ink));
-        if (node.Done is { } done)
-            Right(new TextBlock
-            {
-                Text = $"✓ {DoneDay(done)}", Margin = new Thickness(8, 0, 2, 0), Foreground = ink, Opacity = 0.8, FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = $"Done {done.ToLocalTime():yyyy-MM-dd HH:mm}, after {Span(done - node.Created)}",
-            });
-
         var started = $"Started {node.Created.ToLocalTime():yyyy-MM-dd HH:mm}";
+        if (node.Done is { } done) started += $"\nDone {done.ToLocalTime():yyyy-MM-dd HH:mm}, after {Span(done - node.Created)}";
+        else if (node.OnHold) started += "\nOn hold";
+        if (!node.IsDone && (node.Waiting || waitsOn.Count > 0)) started += "\n" + WaitText(node, waitsOn);
         panel.Children.Add(new TextBlock
         {
             Text = node.Title.Length == 0 ? "(untitled)" : node.Title,
@@ -291,7 +267,15 @@ public sealed class ProjectRootRow : Border
     private static ContextMenu Menu(IProjectRowHost host, PlanNode project, PlanNode node, StateMap states, IReadOnlyList<PlanNode> waitsOn)
     {
         var menu = new ContextMenu();
-        var link = new MenuItem { Header = "Waits on… (W)", ToolTip = "Then click the task it waits on: an arrow shows the wait" };
+        var tick = new MenuItem
+        {
+            Header = "Done (Space)", IsCheckable = true, IsChecked = node.IsDone,
+            ToolTip = node.IsDone ? "Open it again" : node.Children.Count > 0 ? "Done now, with everything under it" : "Done now",
+        };
+        tick.Click += (_, _) => host.SetDone(project, node, tick.IsChecked);
+        menu.Items.Add(tick);
+        menu.Items.Add(new Separator());
+        var link =new MenuItem { Header = "Waits on… (W)", ToolTip = "Then click the task it waits on: an arrow shows the wait" };
         link.Click += (_, _) => host.StartLink(project, node);
         menu.Items.Add(link);
         var waiting = new MenuItem { Header = "Waiting on something else", IsCheckable = true, IsChecked = node.Waiting, ToolTip = "Dependent on something the tree does not name: a person, a supplier" };
