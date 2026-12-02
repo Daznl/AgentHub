@@ -147,6 +147,10 @@
                              PreviewKeyDown="RootList_KeyDown" PreviewMouseWheel="RootList_PreviewMouseWheel"
                              AllowDrop="True" DragOver="RootList_DragOver" DragLeave="RootList_DragLeave" Drop="RootList_Drop"
                              AutomationProperties.Name="Projects">
+                        <ListBox.Resources>
+                            <!-- The square where both scrollbars meet takes the system control colour (white): keep it dark -->
+                            <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent" />
+                        </ListBox.Resources>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <controls:ProjectRootRow />
