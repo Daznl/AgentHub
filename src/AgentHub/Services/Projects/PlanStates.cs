@@ -258,7 +258,8 @@ public static class PlanDrops
     /// Works out a drop of <paramref name="node"/> (shown on <paramref name="fromRow"/>) onto <paramref name="row"/> of column
     /// <paramref name="lane"/>, at the level the box was dragged to (<paramref name="wantedDepth"/>, 1 for a task of the
     /// project). Like an outline: the box goes after the last box above that spot (before the one there when dragged up),
-    /// and can be a sub-task of that box, or a sibling of it or of any task above it, up to a task of the project. It never
+    /// and can be a sub-task of that box, or a sibling of it or of any task above it, up to a task of the project, but no
+    /// further left than the box just below that spot, so it lands exactly at the line, in order among its siblings. It never
     /// goes inside itself. Null when there is nothing above that spot in the column (before the project starts).
     /// </summary>
     public static DropPlan? Plan(RootLayout layout, PlanNode node, int fromRow, int row, int lane, int wantedDepth)
@@ -272,7 +273,13 @@ public static class PlanDrops
         if (anchor is null) return null;
         var path = new List<PlanNode>();
         for (PlanNode? n = anchor; n is not null; n = layout.States.Parent(n)) path.Insert(0, n);
-        var depth = Math.Clamp(wantedDepth, 1, path.Count);
+        // Not further left than the box just below the spot: in the middle of a task's sub-tasks it can be one of them or go
+        // deeper, never a level up (that would jump past the rest of them). Lifting it out is done below the last of them.
+        RootCell? next = null;
+        for (var r = down || row == fromRow ? row + 1 : row; r < layout.Rows.Count && next is null; r++)
+            if (layout.Rows[r].Cells[lane] is { Node: { } n } cell && !moving.Contains(n.Id)) next = cell;
+        var least = Math.Clamp(next?.Depth ?? 1, 1, path.Count);
+        var depth = Math.Clamp(wantedDepth, least, path.Count);
         var parent = path[depth - 1];
         var start = row == fromRow ? node.Created : PlanMoves.DropTime(layout, row, down);
         if (start < parent.Created) start = parent.Created;
