@@ -218,7 +218,7 @@
                                      LostKeyboardFocus="DoneBox_LostKeyboardFocus" KeyDown="CommitOnEnter" />
 
                             <CheckBox x:Name="HoldCheck" Margin="0,10,0,0" Click="HoldCheck_Click" AutomationProperties.Name="On hold"
-                                      ToolTip="Postponed: blue, with everything open under it, until taken off hold (H)">
+                                      ToolTip="Postponed: purple, with everything open under it, until taken off hold (H)">
                                 <TextBlock Text="On hold (postponed)" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                             </CheckBox>
 

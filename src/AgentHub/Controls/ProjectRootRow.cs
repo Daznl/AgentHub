@@ -297,7 +297,7 @@ public sealed class ProjectRootRow : Border
         var waiting = new MenuItem { Header = "Waiting on something else", IsCheckable = true, IsChecked = node.Waiting, ToolTip = "Dependent on something the tree does not name: a person, a supplier" };
         waiting.Click += (_, _) => host.SetWaiting(project, node, waiting.IsChecked);
         menu.Items.Add(waiting);
-        var hold = new MenuItem { Header = "On hold (H)", IsCheckable = true, IsChecked = node.OnHold, ToolTip = "Postponed: blue, with everything open under it, until taken off hold" };
+        var hold = new MenuItem { Header = "On hold (H)", IsCheckable = true, IsChecked = node.OnHold, ToolTip = "Postponed: purple, with everything open under it, until taken off hold" };
         hold.Click += (_, _) => host.SetOnHold(project, node, hold.IsChecked);
         menu.Items.Add(hold);
         if (node.Waiting || waitsOn.Count > 0)

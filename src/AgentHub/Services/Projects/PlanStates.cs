@@ -7,7 +7,7 @@ public enum TaskState
     Active,
     /// <summary>Red: waits on another task, or on something the tree does not name.</summary>
     Waiting,
-    /// <summary>Blue: postponed by hand, itself or a task above it.</summary>
+    /// <summary>Purple: postponed by hand, itself or a task above it.</summary>
     OnHold,
     /// <summary>Gold: done, and so is everything under it.</summary>
     Complete,
