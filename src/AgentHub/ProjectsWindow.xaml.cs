@@ -70,7 +70,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var scroller = FindScroller();
         var offset = scroller?.VerticalOffset ?? 0;
 
-        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show, HiddenStates: _hidden);
+        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show, HiddenStates: HiddenNow());
+        ShowStatesButton();
         var across = scroller?.HorizontalOffset ?? 0;
         _layout = ProjectRoots.Build(_store.Projects, options);
         var views = _layout.Rows.Select(r => new RootRowView(r, _layout, this)).ToList();
@@ -153,7 +154,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var keep = _show;
         _rebuilding = true;
         ShowCombo.Items.Clear();
-        ShowCombo.Items.Add(new ComboBoxItem { Content = "Active projects", Tag = ShowActive });
+        ShowCombo.Items.Add(new ComboBoxItem { Content = "Active projects", Tag = ShowActive, ToolTip = "Not archived and not on hold" });
         ShowCombo.Items.Add(new ComboBoxItem { Content = "All projects, archived too", Tag = ShowAll });
         foreach (var p in _store.Projects)
             ShowCombo.Items.Add(new ComboBoxItem { Content = "Only " + (p.Title.Length > 40 ? p.Title[..40] + "…" : p.Title), Tag = p.Id });
@@ -797,7 +798,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         {
             var item = new MenuItem
             {
-                Header = $"Projects {TaskPaint.Name(state)}", IsCheckable = true, IsChecked = !_hidden.Contains(state), StaysOpenOnClick = true,
+                Header = $"Projects {TaskPaint.Name(state)}", IsCheckable = true, IsChecked = !HiddenNow().Contains(state), StaysOpenOnClick = true,
+                IsEnabled = !(state == TaskState.OnHold && _show == ShowActive),
+                ToolTip = state == TaskState.OnHold && _show == ShowActive ? "Active projects leaves out the ones on hold: pick All projects under Show to see them" : null,
                 Icon = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = TaskPaint.Fill(state) },
             };
             item.Click += (_, _) =>
@@ -816,10 +819,19 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     /// <summary>The States button says when some states are hidden.</summary>
     private void ShowStatesButton()
     {
-        StatesBtn.Content = _hidden.Count == 0 ? "States ▾" : $"States ({4 - _hidden.Count} of 4) ▾";
-        StatesBtn.ToolTip = _hidden.Count == 0
+        var hidden = HiddenNow();
+        StatesBtn.Content = hidden.Count == 0 ? "States ▾" : $"States ({4 - hidden.Count} of 4) ▾";
+        StatesBtn.ToolTip = hidden.Count == 0
             ? "Which projects to show by their state: hide the ones on hold, complete, and so on"
-            : "Hidden: projects " + string.Join(", ", _hidden.Order().Select(TaskPaint.Name)) + ". Picking one project under Show shows it whatever its state.";
+            : "Hidden: projects " + string.Join(", ", hidden.Order().Select(TaskPaint.Name)) + ". Picking one project under Show shows it whatever its state.";
+    }
+
+    /// <summary>The project states left out now: those unticked under States, and on hold too under Active projects (on hold is not active).</summary>
+    private HashSet<TaskState> HiddenNow()
+    {
+        var hidden = new HashSet<TaskState>(_hidden);
+        if (_show == ShowActive) hidden.Add(TaskState.OnHold);
+        return hidden;
     }
 
     private string ViewPath => Path.Combine(_store.Root, "view", "view.json");
