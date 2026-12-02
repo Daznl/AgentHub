@@ -35,7 +35,7 @@ Rewritten 2026-12-02 at the end of the session. Everything is on `main` (pull re
 **Nested arrows (2026-12-02, branch `fix/nested-wait-arrows`):** owner: arrows between sub-tasks fine, but an arrow spanning sub-tasks that have their own arrows collided with the inner ones. `WaitArrows.NestLevels`: a round (same-column) arrow bulges `NestStep` 12 further per arrow nested inside it, max `MaxNest` 2. `LaneGap` 30 → 44 so the outermost stays clear of the next column's trunk line. Render (temporary sample with nested waits, not committed): `C:datagenthubenders
 ested-arrowsprojects-window.png`. Done/wait/hold details moved into the title's hover text. Ticking: Space, right-click › **Done (Space)** (new), or the panel. `BoxCheck` style deleted. Render: `C:\data\agenthub\renders\clean-boxes\projects-window.png`.
 
-**Level step (2026-12-02, branch `fix/wider-level-step`):** owner asked for 15% more width difference between hierarchy levels: `RootGutter.ColumnWidth` 18 → 21 px (20.7 rounded to whole pixels so lines stay sharp). Render: `C:datagenthubendersevel-stepprojects-window.png`.
+**Level step (2026-12-02, branch `fix/wider-level-step`):** owner asked for 15% more width difference between hierarchy levels: `RootGutter.ColumnWidth` 18 → 21 px (20.7 rounded to whole pixels so lines stay sharp), then another 10% on request → 23 px. Render: `C:datagenthubendersevel-stepprojects-window.png`.
 
 **Open offers, none accepted yet:** month markers down the left when zoomed out (dates are too small to read at low zoom); point projects at their new folders or clear the old links; **All projects** ignoring the States filter; wrapping a task (drop one on another to make it the parent). Later: the hook into the Timeline tree.
 
