@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AgentHub.Controls;
 using AgentHub.Services.Projects;
+using AgentHub.Services.History;
 using AgentHub.Services.Todo;
 
 namespace AgentHub.Tests;
@@ -151,6 +152,27 @@ public class ProjectRootsTests : IDisposable
     }
 
     [Fact]
+    public void Ticks_at_the_same_moment_in_one_project_share_a_row_named_after_the_highest()
+    {
+        var p = Project("P", At(1, 1));
+        var task = p.AddChild("Session task", At(1, 2));
+        task.AddChild("Step one", At(1, 2)).Done = At(1, 3);
+        task.AddChild("Step two", At(1, 2)).Done = At(1, 3);
+        task.Done = At(1, 3);
+        var other = Project("Other", At(1, 1, 10));
+        other.AddChild("Elsewhere", At(1, 2)).Done = At(1, 3);
+
+        var layout = Build([p, other]);
+        var ends = layout.Rows.Where(r => r.Kind == RootRowKind.End).ToList();
+        Assert.Equal(2, ends.Count);
+        var shared = ends.Single(r => r.Project == p);
+        Assert.Same(task, shared.Node);
+        Assert.Equal(2, shared.AlsoDone);
+        Assert.Equal(3, shared.Lines.Count(l => l.Marker == RootMarker.Done));
+        Assert.Equal(0, ends.Single(r => r.Project == other).AlsoDone);
+    }
+
+    [Fact]
     public void A_root_ticked_off_keeps_growing_faintly_while_something_under_it_is_open()
     {
         var p = Project("P", At(1, 1));
@@ -236,48 +258,89 @@ public class ProjectRootsTests : IDisposable
         Assert.Equal(["Schema", "Endpoints", "Tests"], p.Children[0].Children.Select(c => c.Title));
     }
 
-    // ---- Repositories ------------------------------------------------------------------------------------------
+    // ---- Repositories and sessions -----------------------------------------------------------------------------
 
-    private static RepoFacts Facts(DateTimeOffset? last, params MergedPullRequest[] prs) => new(
-        "raptor", @"C:\Projects\raptor", At(1, 3), last,
-        TodoDocument.Parse("- [ ] Export\n  - [x] Schema\n"), prs);
+    private static SessionSummary Session(string name, DateTimeOffset start, DateTimeOffset last, long size = 1000) =>
+        new(Path.Combine(@"C:\t", name + ".jsonl"), Services.Context.ContextSource.ClaudeCode, null, null, start, last, size);
 
     [Fact]
-    public void A_repository_project_starts_at_its_first_commit_and_is_archived_when_quiet()
+    public void A_repository_project_starts_at_its_first_session_and_is_archived_when_quiet()
     {
-        var now = At(9, 1);
+        var sessions = new[] { Session("a", At(2, 1), At(2, 2)), Session("b", At(1, 5), At(5, 1)) };
         var busy = new PlanNode { Title = "raptor" };
-        RepoProjectImport.Start(busy, Facts(At(8, 20)), now);
-        Assert.Equal(At(1, 3), busy.Created);
+        RepoProjectImport.Start(busy, @"C:\Projects\raptor", sessions, At(6, 1));
+        Assert.Equal(At(1, 5), busy.Created);
         Assert.Equal(@"C:\Projects\raptor", busy.Folder);
         Assert.False(busy.Archived);
 
         var quiet = new PlanNode { Title = "raptor" };
-        RepoProjectImport.Start(quiet, Facts(At(5, 1)), now);
+        RepoProjectImport.Start(quiet, @"C:\Projects\raptor", sessions, At(9, 1));
         Assert.True(quiet.Archived);
     }
 
     [Fact]
-    public void Merged_pull_requests_become_done_tasks_once()
+    public void A_session_becomes_a_task_with_its_steps_ticked_at_its_end_when_done()
     {
-        var project = new PlanNode { Title = "raptor", Created = At(1, 3) };
-        var facts = Facts(At(8, 1), new MergedPullRequest(7, "feat: map points", At(2, 1), At(2, 3)), new MergedPullRequest(3, "fix: load", At(1, 10), At(1, 11)));
-        var (todo, prs, group) = RepoProjectImport.AddWork(project, facts, At(9, 1));
-        Assert.Equal((2, 2), (todo, prs));
-        Assert.NotNull(group);
-        Assert.Equal(["Export", RepoProjectImport.PullRequestsTitle], project.Children.Select(c => c.Title));
-        Assert.Equal(["#3 fix: load", "#7 feat: map points"], group.Children.Select(c => c.Title));
-        var pr = group.Children.Single(c => c.Title.StartsWith("#7 "));
-        Assert.Equal(At(2, 1), pr.Created);
-        Assert.Equal(At(2, 3), pr.Done);
-        // The group runs from the first pull request opened to the last merged.
-        Assert.Equal(At(1, 10), group.Created);
-        Assert.Equal(At(2, 3), group.Done);
+        var project = new PlanNode { Title = "raptor", Created = At(1, 1) };
+        var s = Session("s1", At(2, 1, 9), At(2, 1, 15));
+        Assert.True(RepoProjectImport.NeedsSummary(project, s));
+        RepoProjectImport.Apply(project, s, new SessionTask("Build the grade model", true,
+            [new SessionStep("Fit the variogram", true), new SessionStep("Export blocks", false)], false), At(3, 1));
 
-        Assert.Equal((0, 0, (PlanNode?)null), RepoProjectImport.AddWork(project, facts, At(9, 2)));
-        var later = Facts(At(8, 1), new MergedPullRequest(9, "feat: export", At(3, 1), At(3, 4)));
-        Assert.Equal(1, RepoProjectImport.AddWork(project, later, At(9, 3)).PullRequests);
-        Assert.Equal(At(3, 4), group.Done);
+        var task = Assert.Single(project.Children);
+        Assert.Equal("Build the grade model", task.Title);
+        Assert.Equal("s1.jsonl", task.Session);
+        Assert.Equal(At(2, 1, 9), task.Created);
+        Assert.Equal(At(2, 1, 15), task.Done);
+        Assert.Equal(At(2, 1, 15), task.Children[0].Done);
+        Assert.Null(task.Children[1].Done);
+        Assert.False(RepoProjectImport.NeedsSummary(project, s));
+    }
+
+    [Fact]
+    public void A_session_still_running_stays_open_and_is_summarised_again_once_it_grew()
+    {
+        var project = new PlanNode { Title = "p", Created = At(1, 1) };
+        var now = At(2, 1, 10);
+        var live = Session("s", At(2, 1, 9), now.AddMinutes(-5), size: 100);
+        RepoProjectImport.Apply(project, live, new SessionTask("Fix the load", true, [new SessionStep("Find the timeout", true)], false), now);
+        var task = project.Children[0];
+        Assert.Null(task.Done);
+        Assert.Null(task.Children[0].Done);
+
+        var grown = live with { SizeBytes = 500, LastActivity = now.AddHours(1) };
+        Assert.True(RepoProjectImport.NeedsSummary(project, grown));
+        RepoProjectImport.Apply(project, grown,
+            new SessionTask("Fix the drill-hole load", true, [new SessionStep("Find the timeout", true), new SessionStep("Add a retry", true)], false), now.AddHours(3));
+        Assert.Single(project.Children);
+        Assert.Equal("Fix the drill-hole load", task.Title);
+        Assert.Equal(["Find the timeout", "Add a retry"], task.Children.Select(c => c.Title));
+        Assert.NotNull(task.Done);
+        Assert.False(RepoProjectImport.NeedsSummary(project, grown));
+    }
+
+    [Fact]
+    public void A_session_with_nothing_worth_a_task_is_remembered_and_not_asked_about_again()
+    {
+        var project = new PlanNode { Title = "p", Created = At(1, 1) };
+        var s = Session("hi", At(2, 1), At(2, 1, 10), size: 300);
+        RepoProjectImport.Apply(project, s, new SessionTask("", false, [], Skip: true), At(3, 1));
+        Assert.Empty(project.Children);
+        Assert.False(RepoProjectImport.NeedsSummary(project, s));
+        Assert.True(RepoProjectImport.NeedsSummary(project, s with { SizeBytes = 900 }));
+    }
+
+    [Fact]
+    public void The_pull_request_group_an_earlier_import_made_is_removed_and_nothing_else()
+    {
+        var project = new PlanNode { Title = "p" };
+        var old = project.AddChild("Merged pull requests");
+        old.Notes = "Brought in from GitHub by ⬇ Repositories: each pull request from when it was opened to when it was merged.";
+        old.AddChild("#1 feat: x");
+        project.AddChild("Merged pull requests"); // the owner's own task of that name stays
+        project.AddChild("Something else");
+        Assert.Equal(2, RepoProjectImport.RemoveOldPullRequests(project));
+        Assert.Equal(["Merged pull requests", "Something else"], project.Children.Select(c => c.Title));
     }
 
     [Fact]
@@ -289,62 +352,84 @@ public class ProjectRootsTests : IDisposable
     }
 
     [Fact]
-    public void Pull_requests_parse_from_gh_and_bad_entries_are_skipped()
+    public void Turns_keep_the_owners_messages_with_the_last_answer_to_each()
     {
-        var prs = RepoProjectImport.ParsePullRequests("""
-            [{"number":34,"title":"feat(projects): roots","createdAt":"2026-12-02T03:00:00Z","mergedAt":"2026-12-02T05:00:00Z"},
-             {"number":35,"title":"no dates"}]
-            """);
-        var pr = Assert.Single(prs);
-        Assert.Equal(34, pr.Number);
-        Assert.Equal(new DateTimeOffset(2026, 12, 2, 5, 0, 0, TimeSpan.Zero), pr.Merged);
-        Assert.Empty(RepoProjectImport.ParsePullRequests("not json"));
+        var turns = SessionTasks.Turns(
+        [
+            new HistoryEntry(HistoryKind.Prompt, "/clear", null),
+            new HistoryEntry(HistoryKind.Prompt, "Build the roots window", At(1, 1)),
+            new HistoryEntry(HistoryKind.ToolCall, "Read x", null),
+            new HistoryEntry(HistoryKind.Reply, "I'll start with the store.", null),
+            new HistoryEntry(HistoryKind.Reply, "Done: store and layout.", null),
+            new HistoryEntry(HistoryKind.Prompt, "sub agent prompt", null, IsSubAgent: true),
+            new HistoryEntry(HistoryKind.Prompt, "[AGENTHUB] nudge", null),
+            new HistoryEntry(HistoryKind.Prompt, "yes", At(1, 2)),
+        ]);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal("Build the roots window", turns[0].Prompt);
+        Assert.Equal("Done: store and layout.", turns[0].Answer);
+        Assert.Null(turns[1].Answer);
     }
 
     [Fact]
-    public async Task This_repository_reads_its_first_commit_and_last_activity()
+    public void The_request_stays_small_whatever_the_session_holds()
     {
-        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        if (!Directory.Exists(Path.Combine(repo, ".git"))) return;
-        var facts = await RepoProjectImport.ReadAsync(new Services.ProcessRunner(), "AgentHub", repo, pullRequests: false);
-        Assert.NotNull(facts.FirstCommit);
-        Assert.NotNull(facts.LastActivity);
-        Assert.True(facts.FirstCommit < facts.LastActivity);
-        Assert.Null(facts.PullRequests);
+        var turns = Enumerable.Range(1, 300).Select(i => new SessionTurn(null, $"message {i} " + new string('x', 5000), new string('y', 5000))).ToList();
+        var request = SessionTasks.BuildRequest("raptor", Session("s", At(1, 1), At(1, 2)), turns);
+        Assert.True(request.Length < 30_000, $"request is {request.Length} characters");
+        Assert.Contains("[1] Owner: message 1 ", request);
+        Assert.Contains("[300] Owner: message 300 ", request);
+        Assert.Contains("messages left out", request);
+    }
+
+    [Fact]
+    public void The_summary_reads_title_steps_and_skip()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse("""
+            {"title":"Build the roots window","finished":true,"skip":false,
+             "steps":[{"title":"Write the store","done":true},{"title":"","done":true},{"title":"Draw boxes","done":false}]}
+            """);
+        var task = SessionTasks.Read(doc.RootElement);
+        Assert.Equal("Build the roots window", task.Title);
+        Assert.True(task.Finished);
+        Assert.False(task.Skip);
+        Assert.Equal([new SessionStep("Write the store", true), new SessionStep("Draw boxes", false)], task.Steps);
+
+        using var empty = System.Text.Json.JsonDocument.Parse("""{"title":"","finished":false,"skip":false,"steps":[]}""");
+        Assert.True(SessionTasks.Read(empty.RootElement).Skip);
     }
 
     /// <summary>
-    /// The owner's registered repositories, imported into <c>C:\data\agenthub\tests\repo-import-real</c> (never the real
-    /// projects folder), with pull requests, and drawn to <c>repo-import-real.png</c> when <c>AGENTHUB_RENDER_DIR</c> is set.
-    /// Opt in with <c>AGENTHUB_LIVE_REPOS=1</c>: it reads every repository and asks GitHub.
+    /// The newest few sessions of this repository, summarised by the real Claude Code into
+    /// <c>C:\data\agenthub\tests\session-tasks-real</c> (never the real projects folder) and drawn to
+    /// <c>session-tasks-real.png</c> when <c>AGENTHUB_RENDER_DIR</c> is set. Opt in with <c>AGENTHUB_LIVE_REVIEW=1</c>: it uses model usage.
     /// </summary>
-    [LiveFact("gh", "AGENTHUB_LIVE_REPOS")]
-    public async Task Live_the_registered_repositories_import_into_projects()
+    [LiveFact("claude", "AGENTHUB_LIVE_REVIEW")]
+    public async Task Live_this_repositorys_latest_sessions_become_tasks()
     {
-        var settings = await new Services.SettingsService().LoadAsync();
-        var root = @"C:\data\agenthub\tests\repo-import-real";
+        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var root = @"C:\data\agenthub\tests\session-tasks-real";
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         var store = new ProjectStore(root);
+        var sessions = RepoProjectImport.ReadSessions([repo], HistoryArchiver.DefaultRoot);
+        var project = store.Create("AgentHub", folder: repo);
+        store.Change(project.Id, p => RepoProjectImport.Start(p, repo, sessions, PlanNode.Now()));
         var runner = new Services.ProcessRunner();
-        var closed = new HashSet<string>();
-        foreach (var repo in settings.Repositories.Where(r => Directory.Exists(r.LocalPath)))
+        foreach (var s in sessions.TakeLast(6))
         {
-            var facts = await RepoProjectImport.ReadAsync(runner, repo.Name, repo.LocalPath, pullRequests: true);
-            var project = store.Create(facts.Name, folder: facts.Folder);
-            store.Change(project.Id, p =>
-            {
-                RepoProjectImport.Start(p, facts, PlanNode.Now());
-                if (RepoProjectImport.AddWork(p, facts, PlanNode.Now()).NewGroup is { } g) closed.Add(g.Id);
-            });
+            var turns = SessionTasks.ReadTurns(s);
+            if (turns.Count == 0) continue;
+            var summary = await SessionTasks.SummariseAsync(runner, "claude", "haiku", SessionTasks.BuildRequest("AgentHub", s, turns), CancellationToken.None);
+            store.Change(project.Id, p => RepoProjectImport.Apply(p, s, summary, PlanNode.Now()));
         }
-        Assert.NotEmpty(store.Projects);
+        Assert.NotEmpty(store.Get(project.Id)!.Children);
         OnSta(() =>
         {
-            var layout = ProjectRoots.Build(store.Projects, new RootOptions(closed, IncludeArchived: true));
+            var layout = ProjectRoots.Build(store.Projects, new RootOptions(None, IncludeArchived: true));
             var panel = new StackPanel { Width = 1000, Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x1B)) };
             panel.Resources["RowTool"] = new Style(typeof(System.Windows.Controls.Button));
-            foreach (var row in layout.Rows.TakeLast(60)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Lanes, new StubHost()) });
-            Render(panel, "repo-import-real.png");
+            foreach (var row in layout.Rows.TakeLast(50)) panel.Children.Add(new ProjectRootRow { DataContext = new RootRowView(row, layout.Lanes, new StubHost()) });
+            Render(panel, "session-tasks-real.png");
         });
     }
 

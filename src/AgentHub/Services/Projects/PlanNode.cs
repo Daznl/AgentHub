@@ -23,6 +23,18 @@ public sealed class PlanNode
     [JsonPropertyName("archived"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Archived { get; set; }
 
+    /// <summary>Tasks made from a coding session: the transcript's file name, so importing again finds it.</summary>
+    [JsonPropertyName("session"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Session { get; set; }
+
+    /// <summary>The transcript's size when it was summarised; a session that grew since is summarised again.</summary>
+    [JsonPropertyName("sessionSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? SessionSize { get; set; }
+
+    /// <summary>Projects only: sessions that held nothing worth a task, with their size, so they are not asked about again until they grow.</summary>
+    [JsonPropertyName("skippedSessions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, long>? SkippedSessions { get; set; }
+
     [JsonPropertyName("children")] public List<PlanNode> Children { get; set; } = [];
 
     [JsonIgnore] public bool IsDone => Done is not null;

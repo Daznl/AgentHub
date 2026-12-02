@@ -136,24 +136,13 @@ public sealed class ProjectRootRow : Border
         var row = view.Row;
         var node = row.Node!;
         var project = row.Project!;
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 8, 0) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var title = Short(node.Title);
 
-        if (row.HasChildren)
-        {
-            var toggle = Tool(row.Collapsed ? "▸" : "▾", row.Collapsed ? "Open: show what is under it" : "Close: hide what is under it", () => view.Host.ToggleCollapsed(node));
-            toggle.FontSize = 12;
-            System.Windows.Automation.AutomationProperties.SetName(toggle, (row.Collapsed ? "Open: " : "Close: ") + title);
-            panel.Children.Add(toggle);
-        }
-        else panel.Children.Add(new Border { Width = 22 });
-
-        var check = new CheckBox { IsChecked = node.IsDone, Margin = new Thickness(2, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = node.IsDone ? "Done: untick to open it again" : "Tick off: done now" };
+        var check = new CheckBox { IsChecked = node.IsDone, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = node.IsDone ? "Done: untick to open it again" : "Tick off: done now" };
         System.Windows.Automation.AutomationProperties.SetName(check, "Done: " + title);
         check.Click += (_, _) => view.Host.SetDone(project, node, check.IsChecked == true);
         panel.Children.Add(check);
-
-        if (row.Depth > 0) panel.Children.Add(Chip(project, row.Depth > 1 ? row.Parent : null, row.ColourIndex));
 
         var text = new TextBlock
         {
@@ -185,25 +174,53 @@ public sealed class ProjectRootRow : Border
         if (row.Collapsed)
             panel.Children.Add(Badge($"+{row.HiddenCount} hidden · {row.HiddenDone} done", Muted));
 
+        if (row.HasChildren)
+        {
+            var toggle = Tool(row.Collapsed ? "▸" : "▾", row.Collapsed ? "Open: show what is under it" : "Close: hide what is under it", () => view.Host.ToggleCollapsed(node));
+            toggle.Margin = new Thickness(6, 0, 0, 0);
+            System.Windows.Automation.AutomationProperties.SetName(toggle, (row.Collapsed ? "Open: " : "Close: ") + title);
+            panel.Children.Add(toggle);
+        }
         var add = Tool("＋", row.Depth == 0 ? "Add a task to this project" : "Add a sub-task under this", () => view.Host.AddUnder(project, node));
-        add.Margin = new Thickness(8, 0, 0, 0);
+        add.Margin = new Thickness(row.HasChildren ? 0 : 6, 0, 0, 0);
         System.Windows.Automation.AutomationProperties.SetName(add, "Add under: " + title);
         panel.Children.Add(add);
-        return panel;
+
+        // A box on the end of its twig: the project's colour on its edge, quieter once done.
+        var colour = RootGutter.ProjectBrush(row.ColourIndex);
+        var edge = colour.Clone();
+        edge.Opacity = node.IsDone ? 0.35 : row.Depth == 0 ? 0.9 : 0.6;
+        edge.Freeze();
+        return new Border
+        {
+            Child = panel,
+            BorderBrush = edge,
+            BorderThickness = new Thickness(row.Depth == 0 ? 1.5 : 1),
+            CornerRadius = new CornerRadius(6),
+            Background = node.IsDone ? DoneBox : row.Depth == 0 ? ProjectBox : TaskBox,
+            Padding = new Thickness(8, 0, 4, 0),
+            Height = 28,
+            Margin = new Thickness(0, 0, 8, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
     }
+
+    private static readonly Brush ProjectBox = Freeze("#16202F"), TaskBox = Freeze("#111A27"), DoneBox = Freeze("#0D141E");
 
     private static UIElement EndContent(RootRow row)
     {
         var node = row.Node!;
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 8, 0) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 0) };
         panel.Children.Add(new TextBlock { Text = "✓ ", Foreground = DoneGreen, FontSize = 12, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
-        if (row.Depth > 0) panel.Children.Add(Chip(row.Project!, null, row.ColourIndex));
         panel.Children.Add(new TextBlock
         {
             Text = node.Title.Length == 0 ? "(untitled)" : node.Title,
             Foreground = DoneGreen, Opacity = 0.85, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 520,
         });
+        if (row.AlsoDone > 0)
+            panel.Children.Add(new TextBlock { Text = $"  with {row.AlsoDone} more", Foreground = DoneGreen, Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
         if (node.Done is { } done)
             panel.Children.Add(new TextBlock { Text = "  after " + Span(done - node.Created), Foreground = Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
         return panel;
@@ -218,18 +235,6 @@ public sealed class ProjectRootRow : Border
         if (span.TotalDays < 1) return $"{(int)span.TotalHours} h";
         if (span.TotalDays < 60) return $"{(int)span.TotalDays} d";
         return $"{(int)(span.TotalDays / 30.4)} months";
-    }
-
-    /// <summary>The project's name in its colour, and the parent's title when it is a sub-task, so a row says where it hangs.</summary>
-    private static UIElement Chip(PlanNode project, PlanNode? parent, int colourIndex)
-    {
-        var colour = RootGutter.ProjectBrush(colourIndex);
-        var text = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-        text.Inlines.Add(new System.Windows.Documents.Run(Short(project.Title, 24)) { Foreground = colour, FontWeight = FontWeights.SemiBold });
-        if (parent is not null) text.Inlines.Add(new System.Windows.Documents.Run(" › " + Short(parent.Title, 28)) { Foreground = Muted });
-        text.Inlines.Add(new System.Windows.Documents.Run(" › ") { Foreground = Dim });
-        text.Margin = new Thickness(0, 0, 2, 0);
-        return text;
     }
 
     private static UIElement Badge(string text, Brush foreground) => new Border

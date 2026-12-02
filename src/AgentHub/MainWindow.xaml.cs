@@ -632,7 +632,12 @@ public partial class MainWindow : Window
     {
         if (_projectsWindow is null)
         {
-            _projectsWindow = new ProjectsWindow(repositories: () => _settings.Repositories.Select(r => (r.Name, r.LocalPath)).ToList()) { Owner = this };
+            var sources = new ProjectSources(
+                () => _settings.Repositories.Select(r => (r.Name, r.LocalPath)).ToList(),
+                ClaudeCommand,
+                string.IsNullOrWhiteSpace(_settings.StoryModel) ? null : _settings.StoryModel,
+                _settings.HistoryArchiveEnabled ? (string.IsNullOrWhiteSpace(_settings.HistoryArchiveDirectory) ? Services.History.HistoryArchiver.DefaultRoot : _settings.HistoryArchiveDirectory) : null);
+            _projectsWindow = new ProjectsWindow(sources: sources) { Owner = this };
             _projectsWindow.Closed += (_, _) => _projectsWindow = null;
             _projectsWindow.Show();
         }

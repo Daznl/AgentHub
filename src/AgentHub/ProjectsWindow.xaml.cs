@@ -32,17 +32,15 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private (string Project, string Node)? _selected;
     private bool _rebuilding;
 
-    private readonly Func<IReadOnlyList<(string Name, string Folder)>> _repositories;
-    private readonly Services.ProcessRunner _runner = new();
-
-    /// <param name="repositories">The registered repositories, read when ⬇ Repositories is pressed.</param>
-    public ProjectsWindow(ProjectStore? store = null, Func<IReadOnlyList<(string Name, string Folder)>>? repositories = null)
+    /// <param name="sources">Where ⬇ Repositories reads from: the registered repositories and how to ask Claude Code.</param>
+    public ProjectsWindow(ProjectStore? store = null, ProjectSources? sources = null)
     {
         InitializeComponent();
         Controls.DarkTitleBar.Apply(this);
         Controls.WindowPlacement.KeepOnScreen(this);
         _store = store ?? new ProjectStore();
-        _repositories = repositories ?? (() => []);
+        _sources = sources ?? new ProjectSources(() => [], "claude", null, null);
+        Closed += (_, _) => _import?.Cancel();
         var unreadable = _store.Load();
         LoadCollapsed();
         FillShowCombo();
@@ -447,92 +445,6 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         ChangeNode(s.Project.Id, s.Project.Id, (p, _, _) => added = TodoImport.Into(p, todo, PlanNode.Now()));
         StatusText.Text = added == 0 ? $"Nothing new in {Path.GetFileName(path)}: every task is already here." : $"Imported {added} task{(added == 1 ? "" : "s")} from {path}.";
         Rebuild();
-    }
-
-    private async void ImportRepos_Click(object sender, RoutedEventArgs e)
-    {
-        var repos = _repositories().Where(r => !string.IsNullOrWhiteSpace(r.Folder)).ToList();
-        if (repos.Count == 0)
-        {
-            StatusText.Text = "No registered repositories. Add them under 📁 Local Repos first.";
-            return;
-        }
-        var choice = MessageBox.Show(this,
-            $"Make a project for each of the {repos.Count} registered repositories, with the tasks of its TODO.md?\n" +
-            "A repository that already has a project gets only what is new; its name, dates and archived state stay yours.\n\n" +
-            "Also bring in every merged pull request as a done task (dated when it was opened and merged)?\n\n" +
-            "Yes: projects, to-do tasks and pull requests.\nNo: projects and to-do tasks only.\nCancel: nothing.",
-            "AgentHub - Import repositories", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
-        if (choice == MessageBoxResult.Cancel) return;
-        var pullRequests = choice == MessageBoxResult.Yes;
-
-        ImportReposBtn.IsEnabled = false;
-        var results = new List<RepoImportResult>();
-        try
-        {
-            for (var i = 0; i < repos.Count; i++)
-            {
-                var (name, folder) = repos[i];
-                StatusText.Text = $"Reading {name} ({i + 1} of {repos.Count})…";
-                if (!Directory.Exists(folder))
-                {
-                    results.Add(new RepoImportResult(name, false, false, 0, 0, "folder missing"));
-                    continue;
-                }
-                RepoFacts facts;
-                try { facts = await RepoProjectImport.ReadAsync(_runner, name, folder, pullRequests); }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
-                {
-                    results.Add(new RepoImportResult(name, false, false, 0, 0, ex.Message));
-                    continue;
-                }
-                results.Add(Import(facts, pullRequests));
-            }
-        }
-        finally
-        {
-            ImportReposBtn.IsEnabled = true;
-        }
-        FillShowCombo();
-        Rebuild(scrollToNow: true);
-
-        var created = results.Count(r => r.Created);
-        var archived = results.Count(r => r.Created && r.Archived);
-        var problems = results.Where(r => r.Problem is not null).ToList();
-        StatusText.Text = $"Repositories: {created} new project{(created == 1 ? "" : "s")}{(archived > 0 ? $" ({archived} archived as quiet for 90 days; Show → All projects)" : "")}, " +
-                          $"{results.Sum(r => r.TodoTasks)} to-do task{(results.Sum(r => r.TodoTasks) == 1 ? "" : "s")}" +
-                          (pullRequests ? $", {results.Sum(r => r.PullRequests)} merged pull requests" : "") + " added." +
-                          (problems.Count > 0 ? " Skipped: " + string.Join("; ", problems.Select(p => $"{p.Name} ({p.Problem})")) + "." : "");
-    }
-
-    private RepoImportResult Import(RepoFacts facts, bool pullRequests)
-    {
-        var now = PlanNode.Now();
-        try
-        {
-            var existing = RepoProjectImport.ProjectFor(_store.Projects, facts.Folder);
-            var created = existing is null;
-            var project = existing ?? _store.Create(facts.Name, folder: facts.Folder);
-            (int Todo, int PullRequests, PlanNode? NewGroup) added = (0, 0, null);
-            var archived = false;
-            _store.Change(project.Id, p =>
-            {
-                if (created) RepoProjectImport.Start(p, facts, now);
-                added = RepoProjectImport.AddWork(p, facts, now);
-                archived = p.Archived;
-            });
-            if (added.NewGroup is { } group)
-            {
-                _collapsed.Add(group.Id);
-                SaveCollapsed();
-            }
-            var problem = pullRequests && facts.PullRequests is null ? "pull requests not read: gh failed or no GitHub remote" : null;
-            return new RepoImportResult(facts.Name, created, archived, added.Todo, added.PullRequests, problem);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new RepoImportResult(facts.Name, false, false, 0, 0, ex.Message);
-        }
     }
 
     private void Delete_Click(object sender, RoutedEventArgs e) => DeleteSelected();

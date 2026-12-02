@@ -62,7 +62,15 @@ public sealed class RootGutter : FrameworkElement
         var h = ActualHeight;
         var y = Math.Round(h / 2);
 
-        // Lines first, markers over them.
+        // The twig from the row's node out to its box, under the roots it crosses.
+        if (row.Node is not null && row.Kind is RootRowKind.Start or RootRowKind.End)
+        {
+            var twig = new Pen(Faint(ProjectBrush(row.ColourIndex), row.Kind == RootRowKind.Start ? 0.7 : 0.35), row.Kind == RootRowKind.Start ? 1.5 : 1);
+            twig.Freeze();
+            dc.DrawLine(twig, new Point(X(row.Lane), y), new Point(ActualWidth, y));
+        }
+
+        // Lines next, markers over them.
         foreach (var line in row.Lines)
         {
             var pen = PenFor(line);
@@ -140,10 +148,10 @@ public sealed class RootGutter : FrameworkElement
         return pen;
     }
 
-    private static Brush Faint(Brush brush)
+    private static Brush Faint(Brush brush, double opacity = 0.4)
     {
         var b = brush.Clone();
-        b.Opacity = 0.4;
+        b.Opacity = opacity;
         b.Freeze();
         return b;
     }

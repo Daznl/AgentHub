@@ -53,6 +53,8 @@ public sealed class RootRow
     /// <summary>Collapsed only: every node under it, and how many of those are done.</summary>
     public int HiddenCount { get; init; }
     public int HiddenDone { get; init; }
+    /// <summary>End rows only: how many others were ticked off at the same moment in the same project, sharing this row.</summary>
+    public int AlsoDone { get; init; }
     /// <summary>The first row of its day, so the date shows beside it.</summary>
     public bool FirstOfDay { get; set; }
     public List<RootLine> Lines { get; } = [];
@@ -134,9 +136,27 @@ public static class ProjectRoots
             rows.Add(new RootRow { Kind = RootRowKind.Month, Time = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, local.Offset) });
         }
 
-        foreach (var (time, kind, _, item) in events)
+        for (var e = 0; e < events.Count; e++)
         {
+            var (time, kind, _, item) = events[e];
             MonthRow(time);
+            if (kind == 1)
+            {
+                // Ticks at the same moment in one project (a task and its steps, done together) share one row, named
+                // after the highest of them; the others get their tick on it too.
+                var run = e;
+                while (run + 1 < events.Count && events[run + 1] is { Kind: 1 } next && next.Time == time && ReferenceEquals(next.Item.Project, item.Project)) run++;
+                var group = events.Skip(e).Take(run - e + 1).Select(x => x.Item).ToList();
+                var head = group.OrderBy(i => i.Depth).ThenBy(i => i.Order).First();
+                rows.Add(new RootRow
+                {
+                    Kind = RootRowKind.End, Time = time, Node = head.Node, Project = head.Project, Parent = head.Parent,
+                    Depth = head.Depth, ColourIndex = head.Colour, HasChildren = head.Node.Children.Count > 0, AlsoDone = group.Count - 1,
+                });
+                foreach (var i in group) i.EndRow = rows.Count - 1;
+                e = run;
+                continue;
+            }
             var n = item.Node;
             rows.Add(new RootRow
             {
