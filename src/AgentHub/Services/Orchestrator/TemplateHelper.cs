@@ -129,6 +129,9 @@ public static class TemplateHelper
               field for field, in their place, and put new steps only after the last of them.
             - The worker cannot see the template. Every `instruct` text must stand on its own: say what to read, what to
               build, what not to do yet ("Don't start stage 3."), and to test what it builds.
+            - The worker reports only to the orchestrator, never to the owner. No step text names the owner or tells the worker
+              to ask, tell or wait for them: write "say so in your reply" or "stop and say so". Anything the owner must decide
+              or look at is an ask-owner step.
             - The worker carries out every step, git ones included. AgentHub runs no git itself.
             - No loops: a template cannot repeat a stage. Write a stage per piece of the plan instead.
             - Keep step titles short (under 60 characters); leave `title` null where the kind and text say it.

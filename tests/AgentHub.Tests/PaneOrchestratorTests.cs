@@ -327,6 +327,14 @@ public class PaneOrchestratorTests
     }
 
     [Fact]
+    public void The_worker_reports_to_the_orchestrator_never_to_the_owner()
+    {
+        var prompt = PaneOrchestrator.SystemPrompt(@"C:\p\My App", "Terminal 2", null);
+        Assert.Contains("You are the worker's only contact", prompt);
+        Assert.Contains("\"tell me\"", prompt);
+    }
+
+    [Fact]
     public async Task A_fresh_session_request_is_refused_when_the_launch_is_unknown()
     {
         var worker = new ScriptedWorker();
