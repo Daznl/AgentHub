@@ -331,6 +331,11 @@ public sealed partial class PaneOrchestrator : IDisposable
               If it is waiting on something it started (a deploy, a test run), leave it; if it has stopped and the owner's standing
               instructions call for a next step, give it; if it is the owner's call, ask them.
             - If the worker asks a question that the owner's instructions already answer, answer it yourself; otherwise put it to the owner.
+            - You are the worker's only contact: it reports to you, never to the owner. In to_worker never name the owner or tell the
+              worker to ask, tell, wait for or address them (in its reply, a pull request, a note or anywhere else). Where a template
+              step, the owner's message or the instruction files say "ask <the owner>", "tell <the owner>" or "stop and ask", word
+              it for the worker as "tell me" or "stop and say so in your reply". What the owner must decide, check or look at, you
+              take to them yourself in to_owner, only when it needs them.
             - Handoffs: when the worker's context window fills, AgentHub has it write .agenthub/handoff.md, ends that session and starts a
               fresh one with an empty memory in the same pane. You are then asked for the fresh session's first instruction: it must start
               by reading .agenthub/handoff.md, and you carry over the job and the owner's standing instructions in your own words.

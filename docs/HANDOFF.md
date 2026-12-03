@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-03: the worker reports only to the orchestrator
+
+The owner, reading the Search 2 build run (Raptor), found that the orchestrator had told the worker "Ask Daniel in the PR body…", copied from the template. Their rule: the worker talks only to the orchestrator; only the orchestrator talks to the owner, and only when needed. Now in the orchestrator prompt (`PaneOrchestrator.BasePrompt`: never name the owner to the worker; "ask/tell Daniel" goes over as "tell me") and the Template helper prompt (no step text names the owner; owner matters are `ask-owner` steps). Tests check both. The worker's own instruction files still say "ask Daniel" in places; the orchestrator rewords those when it passes them on, but the worker can still read them itself. The Search 2 build template still says "stacked on …" in steps 2 to 5, which goes against the owner's trunk-only pull request rule; the orchestrator corrected it in step 1. Also fixed: a CA2021 warning in `WaitArrows.OnRender`, a false alarm that worked at runtime. Build has 0 warnings; 529 tests passed, 11 skipped.
+
 ## Side piece, 2026-12-02 (later): task states, drag and drop
 
 Rewritten 2026-12-02 at the end of the session. Everything is on `main` (pull requests 40 to 56) and installed on the taskbar (`C:\Apps\AgentHub`, commit `7c71f72` before this handoff, check said UP TO DATE). No work is left on a branch. Projects backed up before the first install: `C:\data\agenthub\projects-backup-20261202-states`.

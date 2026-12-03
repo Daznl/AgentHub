@@ -124,7 +124,7 @@ public sealed class WaitArrows : FrameworkElement
         var dates = ProjectRootRow.DateWidth * _zoom;
         dc.PushClip(new RectangleGeometry(new Rect(dates, 0, Math.Max(0, _width - dates), Math.Max(0, _height))));
         var shift = new Vector(-_left, -_top);
-        var routes = _layout.States.Links().Select(l => Route(_layout, l.From, l.To)).OfType<(Point From, Point To, ArrowWay Way, bool Open)>().ToList();
+        var routes = _layout.States.Links().Select(l => Route(_layout, l.From, l.To)).Where(r => r.HasValue).Select(r => r!.Value).ToList();
         var levels = NestLevels(routes);
         for (var i = 0; i < routes.Count; i++)
         {

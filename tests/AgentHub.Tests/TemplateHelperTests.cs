@@ -51,6 +51,7 @@ public class TemplateHelperTests : IDisposable
         Assert.Contains("taken_step_ids", TemplateHelper.SystemPrompt);
         Assert.Contains("Never give the", TemplateHelper.SystemPrompt);
         Assert.Contains("draft", TemplateHelper.SystemPrompt);
+        Assert.Contains("reports only to the orchestrator", TemplateHelper.SystemPrompt);
     }
 
     [Fact]
