@@ -462,11 +462,20 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (Selected() is { } s) StartLink(s.Project, s.Node);
     }
 
+    /// <summary>Adds a new task under the node and selects it, so the details panel shows the new task (blank notes),
+    /// not the one it went under, with its name ready to type over.</summary>
     public void AddUnder(PlanNode project, PlanNode node)
     {
-        _selected = (project.Id, node.Id);
-        ShowSelection();
-        NewBox.Focus();
+        var title = ReferenceEquals(project, node) ? "New task" : "New sub-task";
+        PlanNode? added = null;
+        if (!ChangeNode(project.Id, node.Id, (_, n, _) => added = n.AddChild(title)) || added is null) { Rebuild(); return; }
+        _collapsed.Remove(node.Id);
+        SaveCollapsed();
+        _selected = (project.Id, added.Id);
+        StatusText.Text = $"Added a {title.ToLowerInvariant()} under “{Short(node.Title, 40)}”. Type its name, then Enter.";
+        Rebuild(reveal: added.Id);
+        TitleBox.Focus();
+        TitleBox.SelectAll();
     }
 
     private void Add_Click(object sender, RoutedEventArgs e) => AddNew();
@@ -526,7 +535,10 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         NewBox.Focus();
     }
 
-    private void AddChild_Click(object sender, RoutedEventArgs e) => NewBox.Focus();
+    private void AddChild_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected() is { } s) AddUnder(s.Project, s.Node);
+    }
 
     private void CommitOnEnter(object sender, KeyEventArgs e)
     {
