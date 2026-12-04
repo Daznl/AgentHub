@@ -111,7 +111,8 @@
                         ToolTip="Make a project for every registered repository and a task for every coding session in it, summarised by Claude Code from your prompts and the start of each answer. Its TODO.md tasks come too. Nothing from GitHub. Again later adds only new sessions." />
                 <Button Click="CollapseAll_Click" Content="⊟ Close all" Margin="0,0,8,0" Padding="8,6" FontSize="12" ToolTip="Close every project: one box each, with what is under it counted" />
                 <Button Click="ExpandAll_Click" Content="⊞ Open all" Margin="0,0,8,0" Padding="8,6" FontSize="12" ToolTip="Open everything" />
-                <Button Click="Now_Click" Content="⤓ Now" Margin="0,0,8,0" Padding="8,6" FontSize="12" ToolTip="Scroll to the bottom: the latest work" />
+                <Button x:Name="TimelineBtn" Click="Timeline_Click" Content="🕒 Time line: on" Margin="0,0,8,0" Padding="8,6" FontSize="12" AutomationProperties.Name="Time line" />
+                <Button x:Name="NowBtn" Click="Now_Click" Content="⤓ Now" Margin="0,0,8,0" Padding="8,6" FontSize="12" ToolTip="Scroll to the bottom: the latest work" />
                 <Button Click="NewProject_Click" Content="➕ New project" Margin="0" Padding="10,6" FontSize="12" FontWeight="SemiBold" Background="#0E7490"
                         ToolTip="Start a new project: type the project's name in the box at the bottom" />
             </StackPanel>

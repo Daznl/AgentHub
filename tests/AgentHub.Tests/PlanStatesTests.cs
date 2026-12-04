@@ -280,11 +280,11 @@ public class PlanStatesTests : IDisposable
         var layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
         var rowOfB = layout.Find(b.Id)!.Value.Row;
 
-        PlanMoves.Move(a, p, PlanMoves.DropTime(layout, rowOfB, fromAbove: true));
+        PlanMoves.Move(a, p, PlanMoves.DropTime(layout, rowOfB, 0, fromAbove: true));
         Assert.Equal(["B", "A", "C"], ProjectRoots.Ordered(p).Select(n => n.Title));
 
         layout = ProjectRoots.Build([p], new RootOptions(new HashSet<string>()));
-        PlanMoves.Move(c, p, PlanMoves.DropTime(layout, layout.Find(b.Id)!.Value.Row, fromAbove: false));
+        PlanMoves.Move(c, p, PlanMoves.DropTime(layout, layout.Find(b.Id)!.Value.Row, 0, fromAbove: false));
         Assert.Equal(["C", "B", "A"], ProjectRoots.Ordered(p).Select(n => n.Title));
     }
 

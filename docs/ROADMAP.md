@@ -99,6 +99,7 @@
 - [x] Each project its own column on one shared time line, its tasks going down beneath it as an outline (each task directly above its sub-tasks), so nothing crosses
 - [x] Task states: boxes filled metallic green (active), red (dependent), purple (on hold) or gold (complete); parents from their sub-tasks; waits on other tasks drawn as arrows
 - [x] Zoom out (Ctrl + mouse wheel) and hide projects by state (States ▾)
+- [x] Time line on/off: off packs every project's tasks from the top, no dates
 - [x] Drag a task up or down its column to change its start; sideways to change its level or project
 - [ ] Hook the projects into the Timeline tree and the 3D world (a project's folder ties it to a repository)
 - [ ] Link a task to the sessions and commits that did it

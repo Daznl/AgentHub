@@ -56,12 +56,16 @@ public sealed class RootRow
 public sealed record ProjectLane(PlanNode Project, int ColourIndex, int Columns);
 
 /// <param name="HiddenStates">Projects in these states are left out (not when one project is picked with <paramref name="OnlyProject"/>).</param>
-public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArchived = false, string? OnlyProject = null, IReadOnlySet<TaskState>? HiddenStates = null);
+/// <param name="Timeline">True: every node on the day it started, the dates down the left. False: each project's outline packed from the top row, no dates.</param>
+public sealed record RootOptions(IReadOnlySet<string> Collapsed, bool IncludeArchived = false, string? OnlyProject = null, IReadOnlySet<TaskState>? HiddenStates = null, bool Timeline = true);
 
 public sealed record RootLayout(IReadOnlyList<RootRow> Rows, IReadOnlyList<ProjectLane> Lanes)
 {
     /// <summary>The state of every node of every project, shown or not, and the links between them.</summary>
     public StateMap States { get; init; } = StateMap.Empty;
+
+    /// <summary>Laid out on the time line (dates down the left); false when each project's outline is packed from the top.</summary>
+    public bool Timeline { get; init; } = true;
 
     private Dictionary<string, (int Row, int Lane)>? _where;
 
@@ -92,7 +96,8 @@ public sealed record RootLayout(IReadOnlyList<RootRow> Rows, IReadOnlyList<Proje
 /// the dates run down the left, oldest at the top. Inside its column a project is an outline: each task directly under
 /// its parent, each followed straight away by its own sub-tasks, lines from a parent down to each child (├, └ for the
 /// last), so nothing ever crosses. Each node sits on the day it started; projects busy on the same day share that day's
-/// rows. Closing a node hides everything under it.
+/// rows. Closing a node hides everything under it. With <see cref="RootOptions.Timeline"/> off the dates are ignored:
+/// each project's outline starts on the top row, one node a row, so a new project never pushes the others down.
 /// </summary>
 public static class ProjectRoots
 {
@@ -100,7 +105,7 @@ public static class ProjectRoots
     {
         var all = projects.ToList();
         var states = new StateMap(all);
-        return Build(all, options, states) with { States = states };
+        return Build(all, options, states) with { States = states, Timeline = options.Timeline };
     }
 
     private static RootLayout Build(List<PlanNode> projects, RootOptions options, StateMap states)
@@ -127,6 +132,8 @@ public static class ProjectRoots
             lanes.Add(new ProjectLane(project, c, cells.Max(x => x.Depth) + 1));
             outlines.Add(cells);
         }
+
+        if (!options.Timeline) return Packed(outlines, lanes);
 
         // Each day takes as many rows as its busiest project needs; every project fills that day's rows from the top.
         var slots = new List<(DateOnly Day, int Lane, int Index)>();
@@ -178,6 +185,18 @@ public static class ProjectRoots
             Cells = cells,
             Time = cells.Where(c => c is { IsPass: false }).Min(c => c!.Time),
             FirstOfDay = firstOfDay[r],
+        }).ToList();
+        return new RootLayout(rows, lanes);
+    }
+
+    /// <summary>Without the time line: row k holds each project's k-th node, so every column starts at the top with no gaps.</summary>
+    private static RootLayout Packed(List<List<RootCell>> outlines, List<ProjectLane> lanes)
+    {
+        var height = outlines.Count == 0 ? 0 : outlines.Max(o => o.Count);
+        var rows = Enumerable.Range(0, height).Select(r =>
+        {
+            var cells = outlines.Select(o => r < o.Count ? o[r] : null).ToArray();
+            return new RootRow { Cells = cells, Time = cells.Where(c => c is not null).Min(c => c!.Time) };
         }).ToList();
         return new RootLayout(rows, lanes);
     }

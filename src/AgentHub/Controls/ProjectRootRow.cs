@@ -83,6 +83,9 @@ public sealed class ProjectRootRow : Border
     public static void SetShift(DependencyObject d, double value) => d.SetValue(ShiftProperty, value);
     public static double GetShift(DependencyObject d) => (double)d.GetValue(ShiftProperty);
 
+    /// <summary>The date column's width: none when the time line is off.</summary>
+    public static double DatesWidth(RootLayout layout) => layout.Timeline ? DateWidth : 0;
+
     public static double LaneWidth(ProjectLane lane) => RootGutter.WidthFor(lane.Columns) + BoxWidth + LaneGap;
 
     /// <summary>Where a box at <paramref name="depth"/> starts and ends inside its column: every box of a column ends at the same edge.</summary>
@@ -125,7 +128,7 @@ public sealed class ProjectRootRow : Border
         BorderThickness = new Thickness(0, row.FirstOfDay ? 1 : 0, 0, 0);
 
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(DateWidth) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(DatesWidth(view.Layout)) });
         foreach (var lane in view.Layout.Lanes) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LaneWidth(lane)) });
 
         for (var l = 0; l < row.Cells.Count; l++)
@@ -147,11 +150,14 @@ public sealed class ProjectRootRow : Border
             grid.Children.Add(dock);
         }
 
-        var date = DatePanel(row.FirstOfDay ? Day(row.Time) : null, Time(row.Time));
-        date.RenderTransform = _dateShift;
         Place();
-        Panel.SetZIndex(date, 1);
-        grid.Children.Add(date);
+        if (view.Layout.Timeline)
+        {
+            var date = DatePanel(row.FirstOfDay ? Day(row.Time) : null, Time(row.Time));
+            date.RenderTransform = _dateShift;
+            Panel.SetZIndex(date, 1);
+            grid.Children.Add(date);
+        }
         Child = grid;
         ShowSelected(view.Host.SelectedNode);
     }

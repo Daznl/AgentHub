@@ -50,7 +50,7 @@ public sealed class WaitArrows : FrameworkElement
     private void DrawDrop(DrawingContext dc)
     {
         if (_drop is not { } d || d.Lane >= _layout.Lanes.Count || d.Row >= _layout.Rows.Count) return;
-        var laneX = ProjectRootRow.DateWidth + _layout.Lanes.Take(d.Lane).Sum(ProjectRootRow.LaneWidth);
+        var laneX = ProjectRootRow.DatesWidth(_layout) + _layout.Lanes.Take(d.Lane).Sum(ProjectRootRow.LaneWidth);
         var y = (d.Row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2) * _zoom - _top;
         var x1 = (laneX + ProjectRootRow.BoxLeft(d.Depth)) * _zoom - _left;
         var x2 = (laneX + ProjectRootRow.BoxRight(_layout.Lanes[d.Lane])) * _zoom - _left;
@@ -69,7 +69,7 @@ public sealed class WaitArrows : FrameworkElement
     {
         if (layout.FindShown(from) is not { } a || layout.FindShown(to) is not { } b) return null;
         if (a.Row == b.Row && a.Lane == b.Lane) return null;
-        double LaneX(int lane) => ProjectRootRow.DateWidth + layout.Lanes.Take(lane).Sum(ProjectRootRow.LaneWidth);
+        double LaneX(int lane) => ProjectRootRow.DatesWidth(layout) + layout.Lanes.Take(lane).Sum(ProjectRootRow.LaneWidth);
         double Mid(int row) => row * ProjectRootRow.RowHeight + ProjectRootRow.RowHeight / 2;
         Point Left(int row, int lane, int depth) => new(LaneX(lane) + ProjectRootRow.BoxLeft(depth), Mid(row));
         Point Right(int row, int lane) => new(LaneX(lane) + ProjectRootRow.BoxRight(layout.Lanes[lane]), Mid(row));
@@ -121,7 +121,7 @@ public sealed class WaitArrows : FrameworkElement
     {
         if (_layout.Rows.Count == 0) return;
         // Keep clear of the date column on the left, which stays in view.
-        var dates = ProjectRootRow.DateWidth * _zoom;
+        var dates = ProjectRootRow.DatesWidth(_layout) * _zoom;
         dc.PushClip(new RectangleGeometry(new Rect(dates, 0, Math.Max(0, _width - dates), Math.Max(0, _height))));
         var shift = new Vector(-_left, -_top);
         var routes = _layout.States.Links().Select(l => Route(_layout, l.From, l.To)).Where(r => r.HasValue).Select(r => r!.Value).ToList();
