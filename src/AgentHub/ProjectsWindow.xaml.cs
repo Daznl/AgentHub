@@ -36,8 +36,10 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     /// <summary>The selected node and its project, kept by id so it survives a rebuild and a reread of the file.</summary>
     private (string Project, string Node)? _selected;
     private bool _rebuilding;
-    /// <summary>How big the rows are drawn (1 full size) and which project states are hidden; both kept in <c>view\view.json</c>.</summary>
+    /// <summary>How big the rows are drawn (1 full size), which project states are hidden, and whether the rows follow the
+    /// time line (off: each project's tasks packed from the top); all kept in <c>view\view.json</c>.</summary>
     private double _zoom = 1;
+    private bool _timeline = true;
     private readonly HashSet<TaskState> _hidden = [];
     private RootLayout _layout = new([], []);
 
@@ -72,8 +74,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var scroller = FindScroller();
         var offset = scroller?.VerticalOffset ?? 0;
 
-        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show, HiddenStates: HiddenNow());
+        var options = new RootOptions(_collapsed, IncludeArchived: _show != ShowActive, OnlyProject: _show is ShowActive or ShowAll ? null : _show, HiddenStates: HiddenNow(), Timeline: _timeline);
         ShowStatesButton();
+        ShowTimelineButton();
         var across = scroller?.HorizontalOffset ?? 0;
         _layout = ProjectRoots.Build(_store.Projects, options);
         var views = _layout.Rows.Select(r => new RootRowView(r, _layout, this)).ToList();
@@ -81,7 +84,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         var header = ProjectRootRow.Header(_layout, p => Select(p, p));
         header.LayoutTransform = new System.Windows.Media.ScaleTransform(_zoom, _zoom);
         HeaderScroller.Content = header;
-        HeaderScroller.Margin = new Thickness(ProjectRootRow.DateWidth * _zoom, 0, 0, 0);
+        HeaderScroller.Margin = new Thickness(ProjectRootRow.DatesWidth(_layout) * _zoom, 0, 0, 0);
         ProjectRootRow.SetZoom(RootList, _zoom);
         ZoomText.Content = $"{Math.Round(_zoom * 100)}%";
         EmptyHint.Visibility = _store.Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -90,7 +93,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         _rebuilding = false;
 
         RootList.UpdateLayout();
-        if (scrollToNow && views.Count > 0) RootList.ScrollIntoView(views[^1]);
+        // On the time line "now" is the bottom; without it every project starts at the top.
+        if (scrollToNow && views.Count > 0 && _timeline) RootList.ScrollIntoView(views[^1]);
+        else if (scrollToNow) scroller?.ScrollToVerticalOffset(0);
         else if (reveal is not null) Reveal(reveal);
         else scroller?.ScrollToVerticalOffset(offset);
         if (reveal is null) scroller?.ScrollToHorizontalOffset(across);
@@ -115,7 +120,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (FindScroller() is not { } scroller) return;
         var left = _layout.Lanes.Take(at.Lane).Sum(ProjectRootRow.LaneWidth) * _zoom;
         var width = ProjectRootRow.LaneWidth(_layout.Lanes[at.Lane]) * _zoom;
-        var view = scroller.ViewportWidth - ProjectRootRow.DateWidth * _zoom;
+        var view = scroller.ViewportWidth - ProjectRootRow.DatesWidth(_layout) * _zoom;
         if (left < scroller.HorizontalOffset) scroller.ScrollToHorizontalOffset(left);
         else if (left + width > scroller.HorizontalOffset + view) scroller.ScrollToHorizontalOffset(Math.Max(0, left + width - view));
     }
@@ -126,6 +131,26 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (e.HorizontalChange == 0 && e.ExtentWidthChange == 0) return;
         ProjectRootRow.SetShift(RootList, e.HorizontalOffset);
         HeaderScroller.ScrollToHorizontalOffset(e.HorizontalOffset);
+    }
+
+    private void Timeline_Click(object sender, RoutedEventArgs e)
+    {
+        _timeline = !_timeline;
+        SaveView();
+        Rebuild(scrollToNow: _selected is null, reveal: _selected?.Node);
+        StatusText.Text = _timeline
+            ? "Time line on: each task on the day it started, the dates down the left."
+            : "Time line off: each project's tasks packed from the top, whatever their dates.";
+    }
+
+    /// <summary>The Time line button shows whether it is on, and ⤓ Now only means something when it is.</summary>
+    private void ShowTimelineButton()
+    {
+        TimelineBtn.Content = _timeline ? "🕒 Time line: on" : "🕒 Time line: off";
+        TimelineBtn.ToolTip = _timeline
+            ? "On: each task on the day it started, dates down the left. Click to pack every project's tasks at the top instead."
+            : "Off: every project's tasks packed from the top, so nothing is pushed down by dates. Click to put them back on the days they started.";
+        NowBtn.Visibility = _timeline ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private ScrollViewer? FindScroller()
@@ -766,7 +791,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         // Across: the column under the mouse, and the level where the box's left edge now is.
         var x = (scroller.HorizontalOffset + mouse.X) / _zoom;
         var lane = 0;
-        var laneX = ProjectRootRow.DateWidth;
+        var laneX = ProjectRootRow.DatesWidth(_layout);
         while (lane < _layout.Lanes.Count - 1 && x > laneX + ProjectRootRow.LaneWidth(_layout.Lanes[lane]))
             laneX += ProjectRootRow.LaneWidth(_layout.Lanes[lane++]);
         var left = x - double.Parse(grab, CultureInfo.InvariantCulture) - laneX;
@@ -983,7 +1008,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
 
     private string ViewPath => Path.Combine(_store.Root, "view", "view.json");
 
-    private sealed record ViewSettings(double Zoom, List<string> HiddenStates);
+    private sealed record ViewSettings(double Zoom, List<string> HiddenStates, bool Timeline = true);
 
     private void LoadView()
     {
@@ -992,6 +1017,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
             if (File.Exists(ViewPath) && JsonSerializer.Deserialize<ViewSettings>(File.ReadAllText(ViewPath)) is { } v)
             {
                 _zoom = ZoomSteps.MinBy(z => Math.Abs(z - v.Zoom));
+                _timeline = v.Timeline;
                 foreach (var name in v.HiddenStates ?? [])
                     if (Enum.TryParse<TaskState>(name, out var s)) _hidden.Add(s);
             }
@@ -1005,7 +1031,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ViewPath)!);
-            File.WriteAllText(ViewPath, JsonSerializer.Serialize(new ViewSettings(_zoom, _hidden.Order().Select(s => s.ToString()).ToList())));
+            File.WriteAllText(ViewPath, JsonSerializer.Serialize(new ViewSettings(_zoom, _hidden.Order().Select(s => s.ToString()).ToList(), _timeline)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

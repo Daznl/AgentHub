@@ -105,6 +105,42 @@ public class ProjectRootsTests : IDisposable
     private static RootLayout Build(IEnumerable<PlanNode> projects, IReadOnlySet<string>? collapsed = null, bool all = false) =>
         ProjectRoots.Build(projects, new RootOptions(collapsed ?? None, IncludeArchived: all));
 
+    [Fact]
+    public void Without_the_time_line_every_project_starts_on_the_top_row()
+    {
+        var old = Project("Old", At(1, 5));
+        old.AddChild("First", At(1, 6));
+        old.AddChild("Second", At(3, 1));
+        var fresh = Project("Fresh", At(6, 1));
+        fresh.AddChild("Only", At(6, 3));
+
+        var layout = ProjectRoots.Build([old, fresh], new RootOptions(None, Timeline: false));
+
+        Assert.False(layout.Timeline);
+        Assert.Equal(3, layout.Rows.Count);
+        Assert.Equal(["Old", "Fresh"], layout.Rows[0].Cells.Select(c => c?.Node?.Title));
+        Assert.Equal(["First", "Only"], layout.Rows[1].Cells.Select(c => c?.Node?.Title));
+        Assert.Equal(["Second", null], layout.Rows[2].Cells.Select(c => c?.Node?.Title));
+        Assert.DoesNotContain(layout.Rows, r => r.FirstOfDay || r.Cells.Any(c => c is { IsPass: true }));
+        // With it, the later project starts further down, on its own day.
+        Assert.True(ProjectRoots.Build([old, fresh], new RootOptions(None)).Find(fresh.Id)!.Value.Row > 0);
+    }
+
+    [Fact]
+    public void Without_the_time_line_a_drop_takes_its_time_from_its_own_column()
+    {
+        var old = Project("Old", At(1, 5));
+        var first = old.AddChild("First", At(1, 6));
+        var fresh = Project("Fresh", At(6, 1));
+        fresh.AddChild("A", At(6, 3));
+        fresh.AddChild("B", At(6, 4));
+        var layout = ProjectRoots.Build([old, fresh], new RootOptions(None, Timeline: false));
+
+        // Row 2 holds only Fresh's B; Old's column ends at First on row 1.
+        Assert.Equal(first.Created.AddSeconds(1), PlanMoves.DropTime(layout, 2, 0, fromAbove: true));
+        Assert.Equal(At(6, 4).AddSeconds(-1), PlanMoves.DropTime(layout, 2, 1, fromAbove: false));
+    }
+
     /// <summary>A cell as outline text: the guides drawn as │ ├ └, then the title; a pass as its lines only; nothing as ".".</summary>
     private static string Describe(RootCell? c) => c is null ? "."
         : string.Concat(c.Guides.Select(g => g switch { GuideKind.Through => "│", GuideKind.Tee => "├", GuideKind.Elbow => "└", _ => " " })) + (c.Node?.Title ?? "");
@@ -549,6 +585,17 @@ public class ProjectRootsTests : IDisposable
         var zoomedFrame = new Border { Background = (Brush)app.Resources["WindowBackgroundBrush"], Child = zoomedContent, Width = 1320, Height = 820 };
         zoomedFrame.Resources.MergedDictionaries.Add(zoomedResources);
         Render(zoomedFrame, null, save: "projects-window-zoomed.png");
+
+        // Time line off: every project packed from the top row, no date column.
+        File.WriteAllText(Path.Combine(_root, "view", "view.json"), "{\"Zoom\":1,\"HiddenStates\":[],\"Timeline\":false}");
+        var packed = new ProjectsWindow(store);
+        var packedContent = (FrameworkElement)packed.Content;
+        var packedResources = packed.Resources;
+        packed.Resources = new ResourceDictionary();
+        packed.Content = null;
+        var packedFrame = new Border { Background = (Brush)app.Resources["WindowBackgroundBrush"], Child = packedContent, Width = 1320, Height = 820 };
+        packedFrame.Resources.MergedDictionaries.Add(packedResources);
+        Render(packedFrame, null, save: "projects-window-no-timeline.png");
 
         // The menus' items as the app draws them: tick boxes on items that can be ticked, the state dot as an icon.
         var menuStyle = (Style)app.Resources[typeof(ContextMenu)];

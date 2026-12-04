@@ -199,9 +199,16 @@ public static class PlanMoves
     /// <summary>
     /// The start a box dropped on <paramref name="row"/> gets: that row's time, a second later when it came from above (so it
     /// lands after what is there) or a second earlier when it came from below (so it lands before).
+    /// Without the time line a row mixes unrelated days, so the time is the column's own: its box on that row, or the last one above.
     /// </summary>
-    public static DateTimeOffset DropTime(RootLayout layout, int row, bool fromAbove) =>
-        layout.Rows[row].Time.AddSeconds(fromAbove ? 1 : -1);
+    public static DateTimeOffset DropTime(RootLayout layout, int row, int lane, bool fromAbove)
+    {
+        var time = layout.Rows[row].Time;
+        if (!layout.Timeline)
+            for (var r = row; r >= 0; r--)
+                if (layout.Rows[r].Cells[lane] is { IsPass: false } cell) { time = cell.Time; break; }
+        return time.AddSeconds(fromAbove ? 1 : -1);
+    }
 }
 
 /// <summary>
@@ -303,7 +310,7 @@ public static class PlanDrops
         // Between the sibling above the spot and the one below it: by start, and by list order when they start together.
         var before = next is { Depth: var d } && d == depth ? next.Node : null;
         var after = depth < path.Count ? path[depth] : null;
-        var start = row == fromRow ? node.Created : PlanMoves.DropTime(layout, row, down);
+        var start = row == fromRow ? node.Created : PlanMoves.DropTime(layout, row, lane, down);
         if (after is not null && start < after.Created) start = after.Created;
         if (before is not null && start > before.Created) start = before.Created;
         if (start < parent.Created) start = parent.Created;
