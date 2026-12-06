@@ -13,6 +13,30 @@ public static class OrchestratorMessages
         "Run the tests, commit, and rewrite .agenthub/handoff.md so a newcomer can continue: what was built, architecture notes, test status, " +
         "decisions made, and the next tasks in order. Then end your turn.";
 
+    /// <summary>
+    /// Added by AgentHub to the first instruction each Claude Code worker session gets. Claude Code's question box
+    /// (AskUserQuestion) waits on screen for a key press: it ends no turn and is not in the transcript until answered, so the
+    /// orchestrator never sees it (live run 2026-12-06, Stage 4d Oil shocks: a "Stale rule" question sat unseen for 8 hours).
+    /// A question in the reply ends the turn, and the orchestrator answers it or takes it to the owner.
+    /// </summary>
+    public const string AskInReplyNote =
+        "[AGENTHUB] Don't use the question box (AskUserQuestion) in this session. When something needs a decision, put the question " +
+        "in your reply, with the options and your recommendation, and end your turn; the answer comes as your next message.";
+
+    /// <summary>The Claude Code tool the worker may not use: its questions must come in its reply.</summary>
+    public const string QuestionBoxTool = "AskUserQuestion";
+
+    /// <summary>
+    /// <paramref name="commandLine"/> with Claude Code's question box turned off (<c>--disallowedTools AskUserQuestion</c>, added
+    /// at the end because the flag takes a list); unchanged for other CLIs or when the tool is already named.
+    /// </summary>
+    public static string WithoutQuestionBox(string commandLine)
+    {
+        if (Context.SessionContextReader.DetectSource(commandLine) != Context.ContextSource.ClaudeCode) return commandLine;
+        if (commandLine.Contains(QuestionBoxTool, StringComparison.OrdinalIgnoreCase)) return commandLine;
+        return commandLine.TrimEnd() + " --disallowedTools " + QuestionBoxTool;
+    }
+
     /// <summary>Shortens text to about <paramref name="max"/> characters, keeping the start (and the end, when <paramref name="keepTail"/>).</summary>
     public static string Cut(string text, int max, bool keepTail)
     {

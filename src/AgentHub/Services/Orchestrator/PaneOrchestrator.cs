@@ -331,6 +331,9 @@ public sealed partial class PaneOrchestrator : IDisposable
               If it is waiting on something it started (a deploy, a test run), leave it; if it has stopped and the owner's standing
               instructions call for a next step, give it; if it is the owner's call, ask them.
             - If the worker asks a question that the owner's instructions already answer, answer it yourself; otherwise put it to the owner.
+              The worker cannot use Claude Code's question box (AgentHub turns it off and tells each session to ask in its reply), so its
+              questions come in [WORKER FINAL REPLY]. Your to_worker is its answer; if the owner must decide, ask them in to_owner and
+              send the worker nothing until they have answered.
             - You are the worker's only contact: it reports to you, never to the owner. In to_worker never name the owner or tell the
               worker to ask, tell, wait for or address them (in its reply, a pull request, a note or anywhere else). Where a template
               step, the owner's message or the instruction files say "ask <the owner>", "tell <the owner>" or "stop and ask", word
@@ -566,6 +569,7 @@ public sealed partial class PaneOrchestrator : IDisposable
             _held = null;
             if (!_worker.IsRunning) { AddExchange(ExchangeKind.Note, "The session is not running, so the held message was not delivered."); return; }
             _lastSubmitAt = DateTimeOffset.Now;
+            text = WithAskInReplyNote(text);
             await _worker.SubmitAsync(text);
             _freshSession = false;
             _turnEndedWhileThinking = false;
@@ -688,7 +692,8 @@ public sealed partial class PaneOrchestrator : IDisposable
         _transcriptTurnHandled = null;
         _expectExit = false;
         _freshSession = true;
-        _worker.Start(launch.CommandLine, launch.WorkingDirectory, launch.Title, launch.SessionName);
+        _askInReplySent = false;
+        _worker.Start(OrchestratorMessages.WithoutQuestionBox(launch.CommandLine), launch.WorkingDirectory, launch.Title, launch.SessionName);
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (!_worker.IsRunning && waited.Elapsed < SessionStartTimeout)
             await Task.Delay(SessionStartPoll, _disposeCts.Token);
@@ -698,6 +703,23 @@ public sealed partial class PaneOrchestrator : IDisposable
     }
 
     private static readonly TimeSpan SessionStartPoll = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>The worker session has been told to ask in its reply, not in Claude Code's question box.</summary>
+    private bool _askInReplySent;
+
+    /// <summary>
+    /// The orchestrator's instruction, with <see cref="OrchestratorMessages.AskInReplyNote"/> added when it is the first one this
+    /// Claude Code session gets. Sessions AgentHub starts also have the question box turned off; one the owner started before
+    /// attaching still has it, so the note is what keeps its questions coming as replies.
+    /// </summary>
+    private string WithAskInReplyNote(string text)
+    {
+        if (_askInReplySent) return text;
+        _askInReplySent = true;
+        var command = _worker.SessionLaunch?.CommandLine;
+        if (command != null && SessionContextReader.DetectSource(command) == ContextSource.Codex) return text;
+        return text + "\n\n" + OrchestratorMessages.AskInReplyNote;
+    }
 
     private string? ReadHandoff()
     {
@@ -815,6 +837,7 @@ public sealed partial class PaneOrchestrator : IDisposable
                 if (_worker.IsRunning)
                 {
                     _lastSubmitAt = DateTimeOffset.Now;
+                    toWorker = WithAskInReplyNote(toWorker);
                     await _worker.SubmitAsync(toWorker);
                     _freshSession = false;
                     _turnEndedWhileThinking = false;
