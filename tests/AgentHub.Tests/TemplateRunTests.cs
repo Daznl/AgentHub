@@ -82,8 +82,12 @@ public class TemplateRunTests
         }
         public void Stop() { Stops++; IsRunning = false; Exited?.Invoke(); }
         public void Die() { IsRunning = false; Exited?.Invoke(); }
+        /// <summary>How many instructions carried AgentHub's ask-in-your-reply note (kept out of <see cref="Submitted"/>).</summary>
+        public int AskNotes { get; private set; }
         public Task SubmitAsync(string prompt)
         {
+            var note = "\n\n" + OrchestratorMessages.AskInReplyNote;
+            if (prompt.EndsWith(note, StringComparison.Ordinal)) { AskNotes++; prompt = prompt[..^note.Length]; }
             Submitted.Add(prompt);
             if (Obeys) _ = Task.Run(async () => { await Task.Delay(10); EndTurn("did: " + prompt); });
             return Task.CompletedTask;
@@ -297,7 +301,7 @@ public class TemplateRunTests
         // stage 1 in order, the session closed, a fresh one started, stage 2 up to the question
         Assert.Equal(["do s1-branch", "do s1-build", "do s1-handoff", "do s1-commit", "do s2-build"], worker.Submitted);
         Assert.Equal(1, worker.Stops);
-        Assert.Equal([@"claude in C:\My Project"], worker.Started);
+        Assert.Equal([@"claude --disallowedTools AskUserQuestion in C:\My Project"], worker.Started);
         Assert.Equal(2, o.Session);
         Assert.Equal(PauseCause.Question, o.Run.Cause);
         Assert.Equal("s2-check", o.Run.Current!.Step.Id);

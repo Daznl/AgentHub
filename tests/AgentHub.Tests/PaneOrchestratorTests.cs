@@ -38,7 +38,15 @@ public class PaneOrchestratorTests
             LatestContextReading = new ContextReading((long)(used * window), window, WindowIsAssumed: true, null, DateTimeOffset.Now, "test", "");
             ContextChanged?.Invoke(LatestContextReading);
         }
-        public Task SubmitAsync(string prompt) { Submitted.Add(prompt); return Task.CompletedTask; }
+        /// <summary>How many instructions carried AgentHub's ask-in-your-reply note (kept out of <see cref="Submitted"/>).</summary>
+        public int AskNotes { get; private set; }
+        public Task SubmitAsync(string prompt)
+        {
+            var note = "\n\n" + OrchestratorMessages.AskInReplyNote;
+            if (prompt.EndsWith(note, StringComparison.Ordinal)) { AskNotes++; prompt = prompt[..^note.Length]; }
+            Submitted.Add(prompt);
+            return Task.CompletedTask;
+        }
         public string? ReadLastReply() => LastReply;
         /// <summary>The transcript's latest turn end with no prompt after it; null while a turn runs or with no transcript.</summary>
         public DateTimeOffset? TurnEndedAt { get; set; }
@@ -102,6 +110,7 @@ public class PaneOrchestratorTests
         Assert.True(message.IndexOf("[CONVERSATION HISTORY]") < message.IndexOf("[FROM OWNER]")); // background first, then the new request
         Assert.Contains("worker idle", message);
         Assert.Equal(["Add tests for empty and malformed input."], worker.Submitted);
+        Assert.Equal(1, worker.AskNotes); // the session's first instruction says to ask in the reply
         Assert.Equal("testing the parser", o.Note);
         Assert.Equal([ExchangeKind.Steer, ExchangeKind.Reply, ExchangeKind.Sent], o.Conversation.Select(x => x.Kind));
         Assert.Equal("Orchestrator → you", o.Conversation[1].Label);
@@ -209,7 +218,8 @@ public class PaneOrchestratorTests
             worker.EndTurn("Handoff written and committed.");
             await Until(() => o.Session == 2 && worker.Submitted.Last().StartsWith("Read .agenthub/handoff.md"));
             Assert.Equal(1, worker.Stops);
-            Assert.Equal([$"claude --x in {dir} as Pane Test"], worker.Started);
+            Assert.Equal([$"claude --x --disallowedTools AskUserQuestion in {dir} as Pane Test"], worker.Started); // the question box is off
+            Assert.Equal(2, worker.AskNotes); // once for each session: "build it" went to session 1, the briefing to session 2
             var briefing = brain.Messages.Last();
             Assert.Contains("new_worker_session", briefing);
             Assert.Contains("[HANDOFF.MD]\n# Notes\nParser done; tests next.", briefing);
@@ -578,5 +588,49 @@ public class PaneOrchestratorTests
         await o.SendAsync("why did you stop?");
         Assert.Contains("The worker is idle at its prompt.", brain.Messages[0]);
         Assert.Contains("worker idle", brain.Messages[0]);
+    }
+
+    [Fact]
+    public async Task Only_a_sessions_first_instruction_carries_the_ask_in_your_reply_note()
+    {
+        var worker = new ScriptedWorker { SessionLaunch = new SessionLaunch("claude", @"C:\p\My App", "My App", "My App") };
+        var brain = new ScriptedBrain { Answer = _ => new PaneDecision(null, "next step", "") };
+        using var o = new PaneOrchestrator(worker, brain, "Orchestrator") { TurnSettle = TimeSpan.Zero };
+
+        await o.SendAsync("go");
+        await o.SendAsync("and then?");
+
+        Assert.Equal(["next step", "next step"], worker.Submitted);
+        Assert.Equal(1, worker.AskNotes);
+    }
+
+    [Fact]
+    public async Task A_codex_worker_gets_no_question_box_note()
+    {
+        var worker = new ScriptedWorker { SessionLaunch = new SessionLaunch("codex", @"C:\p\My App", "My App", "My App") };
+        var brain = new ScriptedBrain { Answer = _ => new PaneDecision(null, "next step", "") };
+        using var o = new PaneOrchestrator(worker, brain, "Orchestrator") { TurnSettle = TimeSpan.Zero };
+
+        await o.SendAsync("go");
+
+        Assert.Equal(["next step"], worker.Submitted);
+        Assert.Equal(0, worker.AskNotes);
+    }
+
+    [Theory]
+    [InlineData("claude", "claude --disallowedTools AskUserQuestion")]
+    [InlineData("claude --resume 6c7dc2bd-1bd5-49f7-8093-e366e0ee0e0e", "claude --resume 6c7dc2bd-1bd5-49f7-8093-e366e0ee0e0e --disallowedTools AskUserQuestion")]
+    [InlineData(@"""C:\Program Files\Claude\claude.exe"" --model opus ", @"""C:\Program Files\Claude\claude.exe"" --model opus --disallowedTools AskUserQuestion")]
+    [InlineData("claude --disallowedTools AskUserQuestion", "claude --disallowedTools AskUserQuestion")] // already off: not added twice
+    [InlineData("codex resume abc", "codex resume abc")] // other CLIs have no question box
+    public void Claude_launches_have_the_question_box_turned_off(string command, string expected) =>
+        Assert.Equal(expected, OrchestratorMessages.WithoutQuestionBox(command));
+
+    [Fact]
+    public void The_prompt_says_worker_questions_come_in_its_reply()
+    {
+        var prompt = PaneOrchestrator.SystemPrompt(@"C:\p\My App", "Terminal 2", null);
+        Assert.Contains("cannot use Claude Code's question box", prompt);
+        Assert.Contains("questions come in [WORKER FINAL REPLY]", prompt);
     }
 }
