@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-08: Projects details panel starts closed
+
+Owner restarted AgentHub and still saw the panel: #68 and #70 had been merged but never deployed (install was `48e1923`), and #70 only hid it on Enter. Owner asked: start hidden; creating or clicking a task opens it; closable any time. `_detailsHidden` now starts true; ✕ on the card (`CloseDetails_Click`) and Esc on the tree (`RootList_KeyDown`, after the linking Esc) call `HideDetails`. Not remembered between openings. Deploy note: `dotnet` on PATH is `C:\Program Files\dotnet` (no SDK); put `C:\Tools\dotnet` first before `scripts\Deploy-Taskbar.cmd`.
+
 ## Side piece, 2026-12-07: Enter closes the Projects details panel
 
 Owner: after adding a task the details panel stayed open and took much of the screen; Enter should create the task and hide it. Enter in the Name box now saves and collapses the details column (`ProjectsWindow._detailsHidden`, `TitleBox_KeyDown`), keyboard back on the tree. Clicking a box, ＋ Add under it, F2 or ➕ New project opens it again; ↑/↓ stepping keeps it closed. Decided without asking: applies to renaming any box, not only new ones. 539 tests passed, 11 skipped, 0 warnings. Also found: taskbar install was at `48e1923`, before the time line toggle (#68), hence the missing button.
