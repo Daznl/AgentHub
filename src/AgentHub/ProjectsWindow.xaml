@@ -126,8 +126,8 @@
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="320" />
+                <ColumnDefinition x:Name="DetailsGap" Width="12" />
+                <ColumnDefinition x:Name="DetailsColumn" Width="320" />
             </Grid.ColumnDefinitions>
 
             <!-- The roots -->
@@ -168,7 +168,7 @@
             </Border>
 
             <!-- The selected project, task or sub-task -->
-            <Border Grid.Column="2" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+            <Border x:Name="DetailsCard" Grid.Column="2" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
                 <Grid>
                     <TextBlock x:Name="NoSelectionText" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
                                Text="Click a box to see and change it: its name, notes, dates, and for a project its folder." />
@@ -179,7 +179,8 @@
 
                             <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
                             <TextBox x:Name="TitleBox" FontSize="13" Padding="7,5" AutomationProperties.Name="Name"
-                                     LostKeyboardFocus="TitleBox_LostKeyboardFocus" KeyDown="CommitOnEnter" />
+                                     ToolTip="Enter saves the name and closes this panel; click the box to open it again"
+                                     LostKeyboardFocus="TitleBox_LostKeyboardFocus" KeyDown="TitleBox_KeyDown" />
 
                             <TextBlock Text="Notes" Style="{StaticResource FieldLabel}" />
                             <TextBox x:Name="NotesBox" FontSize="12" Padding="7,5" MinHeight="70" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap"

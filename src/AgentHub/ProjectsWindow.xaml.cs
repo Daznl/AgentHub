@@ -35,6 +35,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private string _show = ShowActive;
     /// <summary>The selected node and its project, kept by id so it survives a rebuild and a reread of the file.</summary>
     private (string Project, string Node)? _selected;
+    // Enter in the Name box closes the details panel so the tree gets the width; choosing a box opens it again.
+    private bool _detailsHidden;
     private bool _rebuilding;
     /// <summary>How big the rows are drawn (1 full size), which project states are hidden, and whether the rows follow the
     /// time line (off: each project's tasks packed from the top); all kept in <c>view\view.json</c>.</summary>
@@ -217,6 +219,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
             return;
         }
         _selected = (project.Id, node.Id);
+        _detailsHidden = false;
         ShowSelection();
         RootList.Focus();
     }
@@ -252,7 +255,10 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         for (var r = at.Row + by; r >= 0 && r < _layout.Rows.Count; r += by)
             if (_layout.Rows[r].Cells[at.Lane] is { Node: { } node } cell)
             {
+                // Stepping with the arrows keeps a closed details panel closed.
+                var hidden = _detailsHidden;
                 Select(cell.Project, node);
+                if (hidden) { _detailsHidden = true; ShowDetails(); }
                 Reveal(node.Id);
                 return;
             }
@@ -264,6 +270,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (sel is null) _selected = null;
         NoSelectionText.Visibility = sel is null ? Visibility.Visible : Visibility.Collapsed;
         DetailsPanel.Visibility = sel is null ? Visibility.Collapsed : Visibility.Visible;
+        DetailsCard.Visibility = _detailsHidden ? Visibility.Collapsed : Visibility.Visible;
+        DetailsGap.Width = new GridLength(_detailsHidden ? 0 : 12);
+        DetailsColumn.Width = new GridLength(_detailsHidden ? 0 : 320);
         ShowAddTarget();
         if (sel is not { } s) return;
 
@@ -497,6 +506,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         _collapsed.Remove(node.Id);
         SaveCollapsed();
         _selected = (project.Id, added.Id);
+        _detailsHidden = false;
         StatusText.Text = $"Added a {title.ToLowerInvariant()} under “{Short(node.Title, 40)}”. Type its name, then Enter.";
         Rebuild(reveal: added.Id);
         TitleBox.Focus();
@@ -556,6 +566,7 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private void NewProject_Click(object sender, RoutedEventArgs e)
     {
         _selected = null;
+        _detailsHidden = false;
         ShowSelection();
         NewBox.Focus();
     }
@@ -570,6 +581,18 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         Commit((TextBox)sender);
+    }
+
+    /// <summary>Enter saves the name and closes the details panel (a new task's name is typed, then done);
+    /// the keyboard goes back to the tree, where arrows, Space and the rest act on the task.</summary>
+    private void TitleBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        Commit(TitleBox);
+        _detailsHidden = true;
+        ShowDetails();
+        RootList.Focus();
     }
 
     private void TitleBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Commit(TitleBox);
@@ -748,6 +771,8 @@ public partial class ProjectsWindow : Window, IProjectRowHost
                 NewBox.Focus();
                 break;
             case Key.F2:
+                _detailsHidden = false;
+                ShowDetails();
                 TitleBox.Focus();
                 TitleBox.SelectAll();
                 break;
