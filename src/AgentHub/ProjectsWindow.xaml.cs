@@ -35,8 +35,9 @@ public partial class ProjectsWindow : Window, IProjectRowHost
     private string _show = ShowActive;
     /// <summary>The selected node and its project, kept by id so it survives a rebuild and a reread of the file.</summary>
     private (string Project, string Node)? _selected;
-    // Enter in the Name box closes the details panel so the tree gets the width; choosing a box opens it again.
-    private bool _detailsHidden;
+    // The details panel starts closed so the tree gets the width; clicking a box or creating one opens it,
+    // and ✕, Esc or Enter in the Name box close it again.
+    private bool _detailsHidden = true;
     private bool _rebuilding;
     /// <summary>How big the rows are drawn (1 full size), which project states are hidden, and whether the rows follow the
     /// time line (off: each project's tasks packed from the top); all kept in <c>view\view.json</c>.</summary>
@@ -590,6 +591,14 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         Commit(TitleBox);
+        HideDetails();
+    }
+
+    private void CloseDetails_Click(object sender, RoutedEventArgs e) => HideDetails();
+
+    /// <summary>Closes the details panel and gives the keyboard back to the tree.</summary>
+    private void HideDetails()
+    {
         _detailsHidden = true;
         ShowDetails();
         RootList.Focus();
@@ -739,6 +748,12 @@ public partial class ProjectsWindow : Window, IProjectRowHost
         {
             _linking = null;
             StatusText.Text = "Not linked.";
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && !_detailsHidden)
+        {
+            HideDetails();
             e.Handled = true;
             return;
         }

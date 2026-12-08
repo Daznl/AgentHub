@@ -170,12 +170,16 @@
             <!-- The selected project, task or sub-task -->
             <Border x:Name="DetailsCard" Grid.Column="2" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
                 <Grid>
-                    <TextBlock x:Name="NoSelectionText" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
+                    <Button Content="✕" Click="CloseDetails_Click" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="1"
+                            Margin="0,-6,-8,0" Padding="6,1" FontSize="11" Background="Transparent" BorderThickness="0"
+                            Foreground="{StaticResource MutedBrush}" Cursor="Hand"
+                            ToolTip="Close this panel (Esc); click a box to open it again" AutomationProperties.Name="Close details" />
+                    <TextBlock x:Name="NoSelectionText" Margin="0,0,20,0" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
                                Text="Click a box to see and change it: its name, notes, dates, and for a project its folder." />
                     <ScrollViewer x:Name="DetailsPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock x:Name="KindText" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="Bold" />
-                            <TextBlock x:Name="PathText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap" />
+                            <TextBlock x:Name="KindText" Margin="0,0,20,0" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="Bold" />
+                            <TextBlock x:Name="PathText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,20,0" TextWrapping="Wrap" />
 
                             <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
                             <TextBox x:Name="TitleBox" FontSize="13" Padding="7,5" AutomationProperties.Name="Name"
