@@ -263,9 +263,9 @@ public class TemplateEditingTests : IDisposable
         var resumed = brain.Messages[1];
         Assert.Contains("run_resumed", resumed);
         Assert.Contains("THE OWNER HAS CHANGED THE TEMPLATE", resumed);
-        Assert.Contains("[instruct] Lint", resumed);
-        Assert.Contains("[instruct] Build stage 1 <- CURRENT STEP", resumed);
-        Assert.Contains("[create-branch] Create branch feature/stage-1 (skipped)", resumed);
+        Assert.Contains("[instruct] s1-lint: Lint", resumed);
+        Assert.Contains("[instruct] s1-build: Build stage 1 <- CURRENT STEP", resumed);
+        Assert.Contains("[create-branch] s1-branch: Create branch feature/stage-1 (skipped)", resumed);
         Assert.Contains("step_started", brain.Messages[2]);
         Assert.DoesNotContain("THE OWNER HAS CHANGED THE TEMPLATE", brain.Messages[2]); // told once
         Assert.Equal(StepState.Done, o.Run.StateOf("s1-build"));

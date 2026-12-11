@@ -275,8 +275,8 @@ public class TemplateRunTests
         Assert.Contains("step_outcome", prompt);
         Assert.Contains("Rules you never break", prompt); // the fixed rules still stand
         Assert.Contains("Stage \"Stage 1\"", prompt);
-        Assert.Contains("- [wait-for-worker] Wait for the worker to finish (escalation point)", prompt);
-        Assert.Contains("- [open-pull-request] Open a pull request into main", prompt);
+        Assert.Contains("- [wait-for-worker] s1-watch: Wait for the worker to finish (escalation point)", prompt);
+        Assert.Contains("- [open-pull-request] s2-pr: Open a pull request into main", prompt);
         Assert.DoesNotContain("step_outcome", PaneOrchestrator.SystemPrompt(@"C:\My Project", "Terminal 1", null));
     }
 
@@ -411,6 +411,77 @@ public class TemplateRunTests
         Assert.Contains("\"\"\"\nFinish stage 1 from the handoff.\n\"\"\"", brain.Messages.Last()); // carried to the fresh session's briefing
         Assert.Equal("Read .agenthub/handoff.md, then finish stage 1.", worker.Submitted.Last());
         Assert.Equal("s1-watch", o.Run.Current!.Step.Id);
+    }
+
+    [Fact]
+    public async Task Work_the_worker_did_during_a_pause_reaches_the_orchestrator_and_the_owner_can_skip_past_it()
+    {
+        // Newsfeed run 2026-12-11: during an escalation the owner typed to the worker in its terminal; it built and merged the
+        // package, and the orchestrator, answered later, still thought it was planning and offered a skip it could not do.
+        var worker = new ScriptedWorker { LastReply = "Plan ready; three gaps to decide." };
+        var brain = new ScriptedBrain
+        {
+            Answer = m => m.Contains("[FROM OWNER]") ? new PaneDecision("Skipping to the commit as you said.", "ignored", "", StepOutcome.Done, SkipTo: "s1-commit")
+                : m.Contains("step_started") && ScriptedBrain.Step(m) != "s1-watch" ? ScriptedBrain.Follow(m)
+                : new PaneDecision("Three gaps: which way?", null, "gaps", StepOutcome.Escalate),
+        };
+        using var o = Attach(worker, brain);
+        await o.GoAsync("s1-watch");
+        Assert.Equal(PauseCause.Escalation, o.Run!.Cause);
+
+        worker.EndTurn("Built stage 1, merged it and checked it on dev."); // the owner set it going in its terminal
+        await Until(() => o.Conversation.Any(x => x.Text.Contains("finished a turn while the run is paused")));
+        Assert.Single(brain.Messages); // a paused run still sends the orchestrator no turn ends
+        Assert.Equal(RunState.Paused, o.Run.State);
+
+        await o.SendAsync("accept it, skip to the commit");
+
+        var answer = brain.Messages[1];
+        Assert.Contains("WHILE THE RUN WAS PAUSED THE WORKER DID MORE", answer);
+        Assert.Contains("Built stage 1, merged it and checked it on dev.", answer);
+        Assert.Equal("s1-commit", o.Run.Current!.Step.Id);
+        Assert.Equal(StepState.Done, o.Run.StateOf("s1-watch"));
+        Assert.Equal(StepState.Skipped, o.Run.StateOf("s1-handoff"));
+        Assert.Equal(["do s1-commit"], worker.Submitted); // the skip's own to_worker is dropped; the step it goes on from instructs
+        Assert.Contains(o.Conversation, x => x.Text.StartsWith("Skipped 1 step on your word."));
+    }
+
+    [Theory]
+    [InlineData(false, "s1-commit", "only your word can skip steps")]
+    [InlineData(true, "s1-branch", "is not after the current step")]
+    [InlineData(true, "no-such-step", "the template has no step")]
+    public async Task A_skip_that_is_not_the_owners_or_goes_nowhere_ahead_pauses_the_run_and_skips_nothing(bool owner, string target, string why)
+    {
+        var worker = new ScriptedWorker { LastReply = "Blocked." };
+        var skip = new PaneDecision(null, "go on", "", StepOutcome.Done, SkipTo: target);
+        var brain = new ScriptedBrain
+        {
+            Answer = m => m.Contains("[FROM OWNER]") ? skip
+                : owner ? new PaneDecision("Stuck.", null, "", StepOutcome.Escalate)
+                : skip,
+        };
+        using var o = Attach(worker, brain);
+        await o.GoAsync("s1-watch");
+        if (owner) await o.SendAsync("skip it");
+
+        Assert.Equal(RunState.Paused, o.Run!.State);
+        Assert.Equal(PauseCause.Problem, o.Run.Cause);
+        Assert.Contains(why, o.Run.PauseReason);
+        Assert.Equal("s1-watch", o.Run.Current!.Step.Id);
+        Assert.Equal(StepState.Pending, o.Run.StateOf("s1-handoff"));
+        Assert.Empty(worker.Submitted);
+    }
+
+    [Fact]
+    public void The_orchestrator_names_a_skip_by_step_id_and_sees_the_ids_in_its_outline()
+    {
+        var d = PaneDecision.Parse(JsonDocument.Parse("""{"to_owner":null,"to_worker":null,"note":"","step_outcome":"done","new_session":null,"skip_to":"p3-session"}""").RootElement);
+        Assert.Equal("p3-session", d.SkipTo);
+        Assert.Contains("\"skip_to\"", PaneDecision.RunSchema);
+
+        var prompt = PaneOrchestrator.SystemPrompt(@"C:\My Project", "Terminal 1", workflow: null, advanced: StagedBuild());
+        Assert.Contains("] s1-commit: ", prompt);
+        Assert.Contains("skip_to", prompt);
     }
 
     [Fact]

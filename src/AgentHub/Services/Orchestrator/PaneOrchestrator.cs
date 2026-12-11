@@ -10,7 +10,8 @@ namespace AgentHub.Services.Orchestrator;
 /// request to hand the worker off to a fresh session now (<paramref name="NewSession"/>, the reason), before its context fills.
 /// </summary>
 /// <param name="Outcome">What it says about the current step of a run (<see cref="TemplateRun"/>); null without a run or when no step is concerned.</param>
-public sealed record PaneDecision(string? ToOwner, string? ToWorker, string Note, StepOutcome? Outcome = null, string? NewSession = null)
+/// <param name="SkipTo">With <see cref="StepOutcome.Done"/>, on the owner's word only: the id of a later step the run goes on from, the steps between skipped.</param>
+public sealed record PaneDecision(string? ToOwner, string? ToWorker, string Note, StepOutcome? Outcome = null, string? NewSession = null, string? SkipTo = null)
 {
     /// <summary>The reply of an orchestrator that follows an advanced template: <see cref="Schema"/> plus <c>step_outcome</c>.</summary>
     public const string RunSchema = """
@@ -22,9 +23,10 @@ public sealed record PaneDecision(string? ToOwner, string? ToWorker, string Note
             "to_worker": { "type": ["string", "null"], "description": "The exact message to type into the worker session. Null to send it nothing now." },
             "note": { "type": "string", "description": "One line on where things stand, shown under the box title." },
             "step_outcome": { "type": ["string", "null"], "enum": ["done", "continuing", "escalate", null], "description": "The current step of the run: done, continuing or escalate. Null when no step is concerned." },
-            "new_session": { "type": ["string", "null"], "description": "Null unless a fresh session is due under your rules (the owner asked, or new work on a context over the fresh-session mark): the reason to hand the worker off to a fresh session now." }
+            "new_session": { "type": ["string", "null"], "description": "Null unless a fresh session is due under your rules (the owner asked, or new work on a context over the fresh-session mark): the reason to hand the worker off to a fresh session now." },
+            "skip_to": { "type": ["string", "null"], "description": "Null unless the owner said to skip steps: the id of the later step the run goes on from, with step_outcome done. The steps between are skipped." }
           },
-          "required": ["to_owner", "to_worker", "note", "step_outcome", "new_session"]
+          "required": ["to_owner", "to_worker", "note", "step_outcome", "new_session", "skip_to"]
         }
         """;
 
@@ -55,7 +57,7 @@ public sealed record PaneDecision(string? ToOwner, string? ToWorker, string Note
             "escalate" => StepOutcome.Escalate,
             var other => throw new FormatException($"step_outcome \"{other}\" is not one of done, continuing, escalate or null."),
         };
-        return new PaneDecision(NonBlank("to_owner"), NonBlank("to_worker"), Str("note") ?? "", outcome, NonBlank("new_session"));
+        return new PaneDecision(NonBlank("to_owner"), NonBlank("to_worker"), Str("note") ?? "", outcome, NonBlank("new_session"), NonBlank("skip_to"));
     }
 }
 
@@ -415,8 +417,27 @@ public sealed partial class PaneOrchestrator : IDisposable
             : busy
             ? "owner_message: the owner wrote to you. The worker is mid-turn: a to_worker is typed in now and the worker reads it at its next step."
             : "owner_message: the owner wrote to you. The worker is idle at its prompt." + FreshSessionHint();
-        await AskAndFollowAsync(eventText, fromOwner: text, workerReply: null);
+        var (pausedNote, unread) = WorkDuringPause(busy);
+        await AskAndFollowAsync(eventText + pausedNote, fromOwner: text, workerReply: unread);
     }
+
+    /// <summary>
+    /// A paused run leaves the worker's turns unread, but the owner can still type to the worker in its terminal, and it may
+    /// then do the run's next steps itself (Newsfeed run 2026-12-11: told "do what you think is best" in its terminal during
+    /// an escalation, it built and merged a whole package; the orchestrator, answered later, still thought it was planning).
+    /// When the owner writes to the orchestrator, it is shown that work: the worker's reply it has not read, or that it is mid-turn.
+    /// </summary>
+    private (string Note, string? Reply) WorkDuringPause(bool busy)
+    {
+        if (Run is not { State: RunState.Paused } || !_worker.IsRunning) return ("", null);
+        if (busy)
+            return (" WHILE THE RUN WAS PAUSED THE WORKER WAS SET WORKING (the owner may have typed to it in its terminal): it is mid-turn now. Do not assume it is where the run left it; if the step's state matters, ask it once it is done.", null);
+        if (_worker.ReadLastReply() is not { } reply || reply == _lastReplyHandled) return ("", null);
+        return (" WHILE THE RUN WAS PAUSED THE WORKER DID MORE (the owner may have typed to it in its terminal): its latest reply, below, is new to you. Judge the current step from it as well as from the owner's message: it may have done this step and later ones already.", reply);
+    }
+
+    /// <summary>The worker reply last noted as finished during a pause, so the note is not repeated for the same turn.</summary>
+    private string? _pausedReplyNoted;
 
     // ---- Worker turn ends ----
 
@@ -438,7 +459,15 @@ public sealed partial class PaneOrchestrator : IDisposable
             return;
         }
         // A paused run leaves the worker alone: Go shows the orchestrator the worker's latest reply.
-        if (Run is { State: RunState.Paused }) return;
+        if (Run is { State: RunState.Paused })
+        {
+            if (_worker.ReadLastReply() is { } unread && unread != _lastReplyHandled && unread != _pausedReplyNoted)
+            {
+                _pausedReplyNoted = unread;
+                AddExchange(ExchangeKind.Note, "The worker finished a turn while the run is paused. The orchestrator reads it when you write here or press Go.");
+            }
+            return;
+        }
         var reply = _worker.ReadLastReply();
         // The reply the orchestrator already read: the terminal went quiet (a long tool run, a dialog) before the worker's next
         // reply exists. Not a new turn end (live run 2026-11-07: "a duplicate step 2 report arrived").
