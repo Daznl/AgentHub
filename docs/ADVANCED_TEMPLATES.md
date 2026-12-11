@@ -53,6 +53,8 @@ Every change goes to `orchestration/<id>.draft.json` a moment after it is made; 
 
 ### Changing a template while it is run
 
+**🗑 Delete** beside ✏ Edit removes the template file and its draft after a question (`AdvancedTemplateStore.Delete`); it refuses while an orchestrator on a pane follows the template (✕ Detach first), and saved runs keep their own copy.
+
 A run on a pane keeps the template it was given until the owner gives it another, and 💾 Save is how (owner, 2026-12-11: "what is the point of the save button?"):
 
 - Saving changes the file and the run of it on a pane (TemplateRun.OnSave, AdvancedTemplatesWindow.GiveSavedToRun): a run not started (ready) takes the saved version without a question; a paused or finished one is asked about once (No keeps its version); a running one keeps its version and the status line says to pause it, then **⤵ Apply to this run**. A saved run on disk with no pane keeps its copy. While the saved template differs from the run's, the run bar offers **⤵ Apply to this run**; it is disabled while the run is running.

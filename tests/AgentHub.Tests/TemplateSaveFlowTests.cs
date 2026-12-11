@@ -55,6 +55,10 @@ public sealed class TemplateSaveFlowTests : IDisposable
         var window = new AdvancedTemplatesWindow(_project);
         Call(window, "Reload", id, true);
 
+        // 🗑 Delete sits beside ✏ Edit while not editing (owner, 2026-12-11: "I cannot see a delete button anywhere").
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)Field(window, "DeleteTemplateBtn")!).Visibility);
+        RenderTo(window, "templates-window.png");
+
         // Not editing: the helper changes the saved template; it opens as a draft, and Save saves exactly that.
         var first = store.Read(id);
         first.Description = "helper, from the saved file";
@@ -135,6 +139,27 @@ public sealed class TemplateSaveFlowTests : IDisposable
         var before = File.GetLastWriteTimeUtc(store.PathFor(id));
         Call(window, "SaveDraft_Click", window, new RoutedEventArgs());
         PumpUntil(() => Field(window, "_draft") is null && !store.HasDraft(id) && File.GetLastWriteTimeUtc(store.PathFor(id)) != before);
+    }
+
+    /// <summary>The window's content drawn off screen, saved under <c>AGENTHUB_RENDER_DIR</c> when set.</summary>
+    private static void RenderTo(Window window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("AGENTHUB_RENDER_DIR") is not { Length: > 0 } dir) return;
+        var content = (FrameworkElement)window.Content;
+        var size = new Size(1280, 800);
+        content.Measure(size);
+        content.Arrange(new Rect(size));
+        content.UpdateLayout();
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(1280, 800, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        var back = new System.Windows.Shapes.Rectangle { Width = 1280, Height = 800, Fill = window.Background };
+        back.Measure(size); back.Arrange(new Rect(size));
+        bitmap.Render(back);
+        bitmap.Render(content);
+        Directory.CreateDirectory(dir);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(dir, name));
+        png.Save(file);
     }
 
     private static AdvancedTemplate Draft(AdvancedTemplatesWindow window) => (AdvancedTemplate)(Field(window, "_draft") ?? throw new InvalidOperationException("Not editing."));

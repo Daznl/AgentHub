@@ -4,6 +4,9 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (late): 🗑 Delete a template
+
+Owner could find no delete button in Advanced templates: there was none. Added **🗑 Delete** beside ✏ Edit (hidden while editing): asks first, removes `<id>.json` and its draft (`AdvancedTemplateStore.Delete`), refuses while an orchestrator on a pane follows it. Decided without asking: saved runs are left alone (they hold their own copy); after delete the first template is shown. Render (off screen, `TemplateSaveFlowTests` with `AGENTHUB_RENDER_WINDOW=1`): `C:\data\agenthub\renders\delete-template\templates-window.png`. 543 tests passed, 14 skipped.
 ## Side piece, 2026-12-11 (late): Save gives the run the new version
 
 Owner: helper said it built a 22-stage template, but the panel (run on Terminal 2, Emerging Risk) showed 5 stages, and Save didn't help. Cause: the file was saved (`orchestration/emerging-risk-hands-off-u-to-3.json`, 22 stages, 276 steps); the run started 2:46 PM holds its own copy (5 stages, 127 steps) and took a saved change only on ⤵ Apply. Owner: "what is the point of the save button?" Chosen: Save now gives the run on a pane the saved version (`TemplateRun.OnSave` → `SaveReach`; `AdvancedTemplatesWindow.GiveSavedToRun`): ready silently, started asked once, running left alone (pause, then ⤵ Apply), refused when reached steps change. Saved runs with no pane keep their copy. The Terminal 2 run was saved before this, so it needs one ⤵ Apply (or save again). Also committed last session's `TemplateSaveFlowTests` (render-window test, skipped by default). 543 tests passed, 14 skipped, 0 warnings.

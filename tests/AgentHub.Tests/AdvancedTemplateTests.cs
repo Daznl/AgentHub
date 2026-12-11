@@ -245,5 +245,13 @@ public class AdvancedTemplateTests : IDisposable
         Assert.Null(store.ReadDraft("staged-build"));
         Assert.Equal(13, store.Read("staged-build").AllSteps.Count());
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.AcceptDraftAsync("staged-build"));
+
+        // 🗑 Delete takes the template and its draft, nothing else
+        await store.SaveDraftAsync("staged-build", original);
+        store.Delete("staged-build");
+        Assert.False(File.Exists(store.PathFor("staged-build")));
+        Assert.False(store.HasDraft("staged-build"));
+        Assert.Empty(store.List());
+        Assert.True(File.Exists(Path.Combine(store.Folder, ".gitignore")));
     }
 }
