@@ -86,7 +86,16 @@ public class TemplateHelperTests : IDisposable
             Assert.Contains($"{shell}(git rebase*)", refused);
             Assert.Contains($"{shell}(git commit --amend*)", refused);
             Assert.Contains($"{shell}(git push * main)", refused);
+            // with GH_TOKEN removed first, as Newsfeed's and Emerging Risk's rules say: allowed, and refused the same way
+            Assert.Contains($"{shell}(env -u GH_TOKEN git *)", allowed);
+            Assert.Contains($"{shell}(env -u GH_TOKEN gh *)", allowed);
+            Assert.Contains($"{shell}(env -u GH_TOKEN git push --force*)", refused);
+            Assert.Contains($"{shell}(env -u GH_TOKEN git push * main)", refused);
+            Assert.Contains($"{shell}(env -u GH_TOKEN git reset --hard*)", refused);
         }
+        Assert.Contains("Bash(unset GH_TOKEN)", allowed);
+        Assert.Contains("PowerShell(Remove-Item Env:GH_TOKEN)", allowed);
+        Assert.Equal(TemplateHelper.GitRefused.Count / 2, TemplateHelper.GitRefused.Count(r => r.Contains("env -u GH_TOKEN"))); // every refusal in both forms
         Assert.Contains("Edit(orchestration/**)", refused);
     }
 

@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (night): helper may run git and gh with GH_TOKEN removed
+
+Owner: the Template helper in Newsfeed said to "add gh pr merge". Cause: Newsfeed's and Emerging Risk's `CLAUDE.md` say to remove `GH_TOKEN` first (it signs `gh` in as `Daznl`, who cannot see IGOLimited), so the helper ran `env -u GH_TOKEN gh …` / `unset GH_TOKEN && gh …`; `GitAllowed` only matched commands that start with `git`/`gh`, and print mode cannot ask, so they were refused. Also found: `GitRefused` only matched unprefixed git, so `env -u GH_TOKEN git push --force` would have got past it. Now both lists cover the plain and `env -u GH_TOKEN ` forms, plus `Bash(unset GH_TOKEN)` and `PowerShell(Remove-Item Env:GH_TOKEN)`. Live probe (`claude -p` with these lists, scratch repo `C:\data\agenthub\scratch\helper-gh-probe`): prefixed `gh --version`, `unset … && gh --version`, prefixed `git status` ran; prefixed force-push and `unset … && git reset --hard` refused. 559 tests passed, 15 skipped.
+
 ## Side piece, 2026-12-11 (night): "start a new session" during a run went to the old session
 
 Owner, Emerging Risk run (Terminal 2, paused on an az login escalation): "start a new session and continue" did not start one, the handoff limit grew, and the instruction went to the running session. Traced from the run file, the orchestrator transcript (`15084ff1…`) and the worker transcript (`82baefee…`). Three causes, all fixed:
