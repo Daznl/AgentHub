@@ -244,17 +244,34 @@ public static class TemplateHelper
     /// git and gh without asking: print mode cannot ask, so a command no rule allows is refused (owner, 2026-12-11: "the
     /// github standards are still commit, PR, Merge that doesn't change and the Template helper can do those").
     /// </summary>
-    public static IReadOnlyList<string> GitAllowed { get; } = Shells.SelectMany(s => new[] { $"{s}(git *)", $"{s}(gh *)" }).ToArray();
+    public static IReadOnlyList<string> GitAllowed { get; } = Shells
+        .SelectMany(s => TokenPrefixes.SelectMany(p => new[] { $"{s}({p}git *)", $"{s}({p}gh *)" }))
+        .Concat(TokenClears)
+        .ToArray();
 
-    /// <summary>What rewrites pushed history or throws work away stays refused (no force-push, no rewriting pushed history).</summary>
-    public static IReadOnlyList<string> GitRefused { get; } = Shells.SelectMany(s => new[]
+    /// <summary>
+    /// How a project's rules may have git and gh run: plain, or with <c>GH_TOKEN</c> removed first. Projects in an organisation
+    /// the token's account cannot see say so (Newsfeed, Emerging Risk: <c>env -u GH_TOKEN gh …</c>); without these forms the
+    /// helper's merge was refused and it asked the owner to "add gh pr merge" (2026-12-11).
+    /// </summary>
+    private static string[] TokenPrefixes => ["", "env -u GH_TOKEN "];
+
+    /// <summary>Clearing the token as its own command (<c>unset GH_TOKEN &amp;&amp; gh …</c>): each part of a compound command needs a rule.</summary>
+    private static string[] TokenClears =>
+        ["Bash(unset GH_TOKEN)", "PowerShell(Remove-Item Env:GH_TOKEN)", "PowerShell(Remove-Item Env:\\GH_TOKEN)", "PowerShell(Remove-Item env:GH_TOKEN)"];
+
+    /// <summary>
+    /// What rewrites pushed history or throws work away stays refused (no force-push, no rewriting pushed history), in every
+    /// form <see cref="GitAllowed"/> allows, so a prefix cannot carry one past the refusal.
+    /// </summary>
+    public static IReadOnlyList<string> GitRefused { get; } = Shells.SelectMany(s => TokenPrefixes.SelectMany(p => new[]
     {
-        $"{s}(git push --force*)", $"{s}(git push * --force*)", $"{s}(git push -f*)", $"{s}(git push * -f*)",
-        $"{s}(git reset --hard*)", $"{s}(git rebase*)", $"{s}(git commit --amend*)", $"{s}(git commit * --amend*)",
-        $"{s}(git clean*)", $"{s}(git filter-branch*)",
+        $"{s}({p}git push --force*)", $"{s}({p}git push * --force*)", $"{s}({p}git push -f*)", $"{s}({p}git push * -f*)",
+        $"{s}({p}git reset --hard*)", $"{s}({p}git rebase*)", $"{s}({p}git commit --amend*)", $"{s}({p}git commit * --amend*)",
+        $"{s}({p}git clean*)", $"{s}({p}git filter-branch*)",
         // the trunk goes through a pull request, never a push
-        $"{s}(git push * main)", $"{s}(git push * master)", $"{s}(git push * HEAD:main)", $"{s}(git push * HEAD:master)",
-    }).ToArray();
+        $"{s}({p}git push * main)", $"{s}({p}git push * master)", $"{s}({p}git push * HEAD:main)", $"{s}({p}git push * HEAD:master)",
+    })).ToArray();
 
     /// <summary>
     /// Print mode as a standard session (run in the project folder): every tool, the owner's settings and MCP servers,
