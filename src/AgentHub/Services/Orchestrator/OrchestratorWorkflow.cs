@@ -84,7 +84,7 @@ public sealed class OrchestratorWorkflow
                     case "model": if (value.Length > 0) w.Model = value; break;
                     case "context-threshold":
                         if (double.TryParse(value.TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t))
-                            w.ContextThreshold = Math.Clamp(t > 1 ? t / 100 : t, 0.40, 0.95);
+                            w.ContextThreshold = Math.Clamp(t > 1 ? t / 100 : t, PaneOrchestrator.MinContextThreshold, PaneOrchestrator.MaxContextThreshold);
                         break;
                     default:
                         if (key.StartsWith("input.") && key.Length > 6)

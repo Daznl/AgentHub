@@ -101,7 +101,7 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <!-- The context limit at which the session hands off, changeable while the orchestrator runs. -->
                 <StackPanel x:Name="OrchestratorThresholdRow" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
-                            ToolTip="Hand off to a fresh session when the context window reaches this share (40–95 %). − and + (or the mouse wheel over the number) step 5 % and apply a moment after the last click; or type a number and press Enter. Set it below what the session uses now and it hands off straight away.">
+                            ToolTip="Hand off to a fresh session when the context window reaches this share (20–95 %). − and + (or the mouse wheel over the number) step 5 % and apply a moment after the last click; or type a number and press Enter. Set it below what the session uses now and it hands off straight away.">
                     <TextBlock x:Name="OrchestratorContextUsed" Foreground="#9A8FC7" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <TextBlock Text="Handoff at" Foreground="#C4B5FD" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <Button Content="−" Click="OrchestratorThresholdDown_Click" Width="20" Padding="0" FontSize="12" FontWeight="Bold"

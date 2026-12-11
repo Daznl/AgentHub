@@ -268,7 +268,7 @@ public partial class TerminalPaneControl : UserControl, IDisposable
     private System.Windows.Threading.DispatcherTimer? _thresholdStepTimer;
 
     /// <summary>
-    /// Moves the shown limit by <paramref name="step"/> per cent to the next multiple of it, within 40–95, and applies it a moment
+    /// Moves the shown limit by <paramref name="step"/> per cent to the next multiple of it, within 20–95, and applies it a moment
     /// after the last step. Needs no keyboard focus, which the terminal beside it can hold on to.
     /// </summary>
     private void StepOrchestratorThreshold(int step)

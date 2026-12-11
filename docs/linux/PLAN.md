@@ -139,7 +139,7 @@ A run waiting on the owner shows as paused with its question in `agenthub status
 | Orchestrator's messages and questions | `orch log <session> [--follow]`, `questions` | `orch_log`, `questions_list` |
 | Answer a question | `answer <question>` (prompts for the text) | owner only |
 | ✕ Detach | `orch detach <session>` | `orch_detach` |
-| Hand-off threshold field | `orch threshold <session> <0.40–0.95>` | `orch_threshold` |
+| Hand-off threshold field | `orch threshold <session> <0.20–0.95>` | `orch_threshold` |
 | ◨ Tree / 🗺 Run | `runs tree <run>` | `runs_tree` |
 
 ### Templates (📚 Templates)
