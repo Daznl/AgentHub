@@ -57,6 +57,13 @@ public static class TemplateHelper
     /// <summary>The helper's own CLAUDE.md: written with <see cref="DefaultInstructions"/> on first use, then the owner's to edit; added to every request's prompt.</summary>
     public static string InstructionsFile => Path.Combine(WorkingDirectory, "CLAUDE.md");
 
+    /// <summary><see cref="InstructionsFile"/> as the Context window edits it, with its own scope for the review helper.</summary>
+    public static InstructionFile InstructionsEntry => new(InstructionCli.ClaudeCode, "Template helper", InstructionsFile,
+        "The Template helper's own instructions. AgentHub adds them to its prompt on every request; saved edits apply to the next one.",
+        "The Template helper's own instructions: the Claude Code session behind the crab in AgentHub's Advanced templates window, which builds " +
+        "and changes advanced templates (staged plans an orchestrator follows) and edits project files on request. AgentHub adds this file to its " +
+        "prompt after fixed rules it keeps itself (reply format, step kinds, step ids), so the file is about how to build templates and work.");
+
     /// <summary>What <see cref="InstructionsFile"/> starts as: how to build a template from a plan, which the owner may change.</summary>
     public const string DefaultInstructions = """
         # Template helper: my instructions

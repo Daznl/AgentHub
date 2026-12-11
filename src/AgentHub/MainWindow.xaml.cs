@@ -465,7 +465,7 @@ public partial class MainWindow : Window
         }
         if (!_advancedTemplateWindows.TryGetValue(project, out var window))
         {
-            window = new AdvancedTemplatesWindow(project) { Owner = this, HelperCommand = ClaudeCommand, CrabAnimated = _settings.AnimatedBackground && _settings.CrabMascot };
+            window = new AdvancedTemplatesWindow(project) { Owner = this, HelperCommand = ClaudeCommand, CrabAnimated = _settings.AnimatedBackground && _settings.CrabMascot, OpenInstructions = ShowTemplateHelperInstructions };
             window.Closed += (_, _) => _advancedTemplateWindows.Remove(project);
             _advancedTemplateWindows[project] = window;
             window.Show();
@@ -589,6 +589,26 @@ public partial class MainWindow : Window
 
     private ContextWindow? _globalContextWindow;
     private ContextWindow? _repoContextWindow;
+    private ContextWindow? _helperContextWindow;
+
+    /// <summary>The Template helper's own CLAUDE.md in a Context window of its own, reused: same editor and helper as every instruction file.</summary>
+    private void ShowTemplateHelperInstructions()
+    {
+        var window = _helperContextWindow;
+        if (window is null)
+        {
+            window = new ContextWindow { Owner = this };
+            window.ShowSingle("Template helper instructions", "The crab in Advanced templates reads this on every request. Saved edits apply to its next one.",
+                Services.Orchestrator.TemplateHelper.InstructionsEntry, "Template helper");
+            window.Closed += (_, _) => _helperContextWindow = null;
+            _helperContextWindow = window;
+        }
+        window.ReviewCommand = ClaudeCommand;
+        window.CrabAnimated = _settings.AnimatedBackground && _settings.CrabMascot;
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+    }
 
     // One window for the user-wide files and one for a folder's files, each reused. Not modal, so they sit beside the Cockpit.
     private void ShowContext(string? folder, Services.Instructions.InstructionCli? cli)

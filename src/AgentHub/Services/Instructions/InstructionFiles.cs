@@ -8,7 +8,8 @@ namespace AgentHub.Services.Instructions;
 public enum InstructionCli { ClaudeCode, Codex, Gemini }
 
 /// <summary>One Markdown instruction file a CLI reads, whether or not it exists yet.</summary>
-public sealed record InstructionFile(InstructionCli Cli, string Label, string Path, string Note);
+/// <param name="Scope">Where the file applies, as the review helper is told it; null for a user-wide or repository file, which say it themselves.</param>
+public sealed record InstructionFile(InstructionCli Cli, string Label, string Path, string Note, string? Scope = null);
 
 /// <summary>
 /// A file as read from disk. <see cref="Text"/> uses Windows line endings (what a WPF TextBox edits);

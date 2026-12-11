@@ -46,18 +46,19 @@ public partial class AdvancedTemplatesWindow
         Activated += (_, _) => UpdatePlans();
     }
 
-    /// <summary>✎ Instructions: the helper's own CLAUDE.md in Notepad, written with its defaults first when missing. Read again at each request.</summary>
+    /// <summary>Opens the helper's own CLAUDE.md in a Context window; the main window sets it.</summary>
+    public Action? OpenInstructions { get; set; }
+
+    /// <summary>✎ Instructions: the helper's own CLAUDE.md, written with its defaults first when missing, in a Context window like every other instruction file.</summary>
     private void OpenHelperInstructions()
     {
-        try
+        try { TemplateHelper.EnsureInstructionsFile(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TemplateHelper.EnsureInstructionsFile();
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{TemplateHelper.InstructionsFile}\"") { UseShellExecute = true });
+            Helper.Say($"Could not create {TemplateHelper.InstructionsFile}: {ex.Message}");
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            Helper.Say($"Could not open {TemplateHelper.InstructionsFile}: {ex.Message}");
-        }
+        OpenInstructions?.Invoke();
     }
 
     private void SetHelperOpen(bool open)
