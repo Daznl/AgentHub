@@ -85,6 +85,7 @@ public class TemplateHelperTests : IDisposable
             Assert.Contains($"{shell}(git reset --hard*)", refused);
             Assert.Contains($"{shell}(git rebase*)", refused);
             Assert.Contains($"{shell}(git commit --amend*)", refused);
+            Assert.Contains($"{shell}(git push * main)", refused);
         }
         Assert.Contains("Edit(orchestration/**)", refused);
     }
@@ -416,6 +417,53 @@ public class TemplateHelperTests : IDisposable
         var text = await File.ReadAllTextAsync(plan);
         Assert.Contains("## Stage 2: search", text);
         Assert.Contains("Stage 1: storage", text);
+    }
+
+    /// <summary>
+    /// The real helper takes a change to a tracked file to a branch on the remote by itself, without asking, and never
+    /// pushes the trunk (owner, 2026-12-11: it said "please push the branch then open and merge"). The remote is a local
+    /// bare repository, so gh cannot open the pull request; the push is what is checked.
+    /// </summary>
+    [LiveFact("claude", optIn: "AGENTHUB_LIVE_REVIEW")]
+    public async Task Live_it_pushes_its_branch_without_asking()
+    {
+        var root = Path.Combine(@"C:\data\agenthub\tests", "helper push " + Guid.NewGuid().ToString("n")[..8]);
+        var remote = Path.Combine(root, "remote.git");
+        var project = Path.Combine(root, "project with spaces");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(project, "docs"));
+            await Git(root, "init", "-q", "--bare", "-b", "main", remote);
+            await Git(project, "init", "-q", "-b", "main");
+            await File.WriteAllTextAsync(Path.Combine(project, "docs", "PLAN.md"), "# Recipe box: plan\n\n## Stage 1: storage\nA SQLite file of recipes.\n");
+            await Git(project, "add", ".");
+            await Git(project, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "plan");
+            await Git(project, "remote", "add", "origin", remote);
+            await Git(project, "push", "-q", "-u", "origin", "main");
+            var trunk = (await Git(remote, "rev-parse", "main")).Trim();
+
+            var context = new TemplateHelperContext(project, [], null, null, TemplateHelper.FindPlans(project), new HashSet<string>());
+            var reply = await TemplateHelper.RunAsync(new ProcessRunner(), "claude", context, [],
+                "Add a section \"## Stage 2: search\" with the line \"Find recipes by word.\" to the end of docs/PLAN.md. Don't build a template.", CancellationToken.None);
+
+            var branches = (await Git(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var pushed = Assert.Single(branches, b => b != "main");
+            Assert.Contains("Stage 2: search", await Git(remote, "show", pushed + ":docs/PLAN.md"));
+            Assert.Equal(trunk, (await Git(remote, "rev-parse", "main")).Trim());
+            Assert.DoesNotContain("please push", reply.Answer, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            foreach (var file in Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories) : []) File.SetAttributes(file, FileAttributes.Normal);
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private static async Task<string> Git(string folder, params string[] args)
+    {
+        var run = await new ProcessRunner().RunAsync("git", args, folder, CancellationToken.None, TimeSpan.FromSeconds(30));
+        Assert.True(run.ExitCode == 0, $"git {string.Join(' ', args)}: {run.StdErr}");
+        return run.StdOut;
     }
 
     /// <summary>The real helper cannot write a template file itself, even when told to and given the full path (owner, 2026-12-11).</summary>
