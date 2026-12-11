@@ -4,6 +4,9 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (late): Template helper may use git and gh
+
+Owner: git commands were refused for the helper. Cause: it runs in print mode, which cannot ask, and the owner's settings allow no git, so every Bash/PowerShell git command was refused. Owner: "the github standards are still commit, PR, Merge ... and the Template helper can do those". `TemplateHelper.GitAllowed` (`Bash`/`PowerShell` `git *`, `gh *`) goes to `--allowedTools`; `GitRefused` (force-push, reset --hard, rebase, amend, clean, filter-branch) joins the template-file rule in `--disallowedTools`. Checked live in a scratch repo: log and commit ran, amend and reset --hard refused. A project's own git guard hooks still apply. 544 tests passed, 14 skipped.
 ## Side piece, 2026-12-11 (late): 🗑 Delete a template
 
 Owner could find no delete button in Advanced templates: there was none. Added **🗑 Delete** beside ✏ Edit (hidden while editing): asks first, removes `<id>.json` and its draft (`AdvancedTemplateStore.Delete`), refuses while an orchestrator on a pane follows it. Decided without asking: saved runs are left alone (they hold their own copy); after delete the first template is shown. Render (off screen, `TemplateSaveFlowTests` with `AGENTHUB_RENDER_WINDOW=1`): `C:\data\agenthub\renders\delete-template\templates-window.png`. 543 tests passed, 14 skipped.

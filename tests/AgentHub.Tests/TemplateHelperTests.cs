@@ -60,7 +60,6 @@ public class TemplateHelperTests : IDisposable
         var args = TemplateHelper.Arguments(@"C:\x\prompt.md").ToList();
         // Every tool, the owner's settings and MCP servers: nothing narrows them.
         Assert.DoesNotContain("--tools", args);
-        Assert.DoesNotContain("--allowedTools", args);
         Assert.DoesNotContain("--setting-sources", args);
         Assert.DoesNotContain("--strict-mcp-config", args);
         Assert.Equal("acceptEdits", args[args.IndexOf("--permission-mode") + 1]);
@@ -69,6 +68,25 @@ public class TemplateHelperTests : IDisposable
         Assert.Equal(TemplateHelper.WorkingDirectory, args[args.IndexOf("--add-dir") + 1]);
         Assert.Equal(@"C:\x\prompt.md", args[args.IndexOf("--append-system-prompt-file") + 1]);
         Assert.Contains("--no-session-persistence", args);
+    }
+
+    [Fact]
+    public void It_may_commit_open_and_merge_pull_requests_but_never_rewrite_history()
+    {
+        var args = TemplateHelper.Arguments(@"C:\x\prompt.md").ToList();
+        var allowed = args.Skip(args.IndexOf("--allowedTools") + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
+        var refused = args.Skip(args.IndexOf("--disallowedTools") + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
+        foreach (var shell in new[] { "Bash", "PowerShell" })
+        {
+            Assert.Contains($"{shell}(git *)", allowed);
+            Assert.Contains($"{shell}(gh *)", allowed);
+            Assert.Contains($"{shell}(git push --force*)", refused);
+            Assert.Contains($"{shell}(git push -f*)", refused);
+            Assert.Contains($"{shell}(git reset --hard*)", refused);
+            Assert.Contains($"{shell}(git rebase*)", refused);
+            Assert.Contains($"{shell}(git commit --amend*)", refused);
+        }
+        Assert.Contains("Edit(orchestration/**)", refused);
     }
 
     [Fact]
