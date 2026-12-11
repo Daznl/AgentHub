@@ -301,6 +301,7 @@ public partial class AdvancedTemplatesWindow : Window
         RunBar.Visibility = Visibility.Collapsed;
         EditBar.Visibility = Visibility.Collapsed;
         EditBtn.Visibility = Visibility.Collapsed;
+        DeleteTemplateBtn.Visibility = file is not null && !editing ? Visibility.Visible : Visibility.Collapsed;
         if (file is null)
         {
             TreePanel.Visibility = Visibility.Collapsed;

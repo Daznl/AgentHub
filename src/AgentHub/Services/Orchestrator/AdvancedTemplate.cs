@@ -391,6 +391,13 @@ public sealed class AdvancedTemplateStore(string repositoryDirectory)
 
     public void DiscardDraft(string id) => File.Delete(DraftPathFor(id));
 
+    /// <summary>Removes the template and its draft. Runs keep their own copy of the template, so they are not touched.</summary>
+    public void Delete(string id)
+    {
+        File.Delete(DraftPathFor(id));
+        File.Delete(PathFor(id));
+    }
+
     private static void ThrowIfUnsound(AdvancedTemplate template)
     {
         var problems = template.Validate();

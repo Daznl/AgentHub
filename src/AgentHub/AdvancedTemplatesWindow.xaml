@@ -69,6 +69,8 @@
                     <DockPanel x:Name="TreePanel">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,8,10">
                             <DockPanel LastChildFill="True">
+                                <Button x:Name="DeleteTemplateBtn" DockPanel.Dock="Right" Click="DeleteTemplate_Click" Content="🗑 Delete" Padding="10,4" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="Delete this template and its draft from the project's orchestration folder. Asks first. Runs keep their own copy." />
                                 <Button x:Name="EditBtn" DockPanel.Dock="Right" Click="Edit_Click" Content="✏ Edit" Padding="10,4" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
                                         ToolTip="Change this template: add, remove, move and change its stages and steps. Every change goes to a draft beside the file; the template itself changes only when you save." />
                                 <TextBlock x:Name="TemplateSummary" DockPanel.Dock="Right" Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Bottom" Margin="12,0,0,2" />

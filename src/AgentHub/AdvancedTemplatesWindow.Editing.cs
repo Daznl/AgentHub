@@ -145,6 +145,27 @@ public partial class AdvancedTemplatesWindow
         }
     }
 
+    /// <summary>🗑 Delete: the template and its draft go, after a question. Not while an orchestrator on a pane follows it.</summary>
+    private void DeleteTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shownFile is not { } file || _draftOf == file.Id) return;
+        if (_runs.TryGetValue(file.Id, out var bound))
+        {
+            MessageBox.Show(this, $"The orchestrator on {bound.Pane} follows this template. ✕ Detach it from that pane first, then delete the template.",
+                "Delete template", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var name = (file.Template ?? file.NewDraft)?.Name is { Length: > 0 } n ? n : file.Id;
+        var files = file.IsNew ? System.IO.Path.GetFileName(_store.DraftPathFor(file.Id))
+            : System.IO.Path.GetFileName(file.Path) + (file.HasDraft ? " and its draft" : "");
+        if (MessageBox.Show(this, $"Delete \"{name}\"?\n\nThis removes {files} from {_store.Folder}. Saved runs of it keep their own copy.",
+                "Delete template", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        try { _store.Delete(file.Id); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = "Not deleted: " + ex.Message; return; }
+        Reload(null, force: true);
+        StatusText.Text = $"Deleted \"{name}\" · {DateTime.Now:HH:mm:ss}";
+    }
+
     /// <summary>Back to editing <paramref name="draft"/>, after a save that did not go through.</summary>
     private void Resume(AdvancedTemplate draft, string id)
     {
