@@ -352,8 +352,9 @@ public class PaneOrchestratorTests
         using var o = new PaneOrchestrator(worker, brain, "Orchestrator") { TurnSettle = TimeSpan.Zero };
         await o.SendAsync("start a fresh session");
         Assert.False(o.IsHandingOff);
-        Assert.Equal(["go"], worker.Submitted);
-        Assert.Contains(o.Conversation, x => x.Kind == ExchangeKind.Note && x.Text.Contains("cannot start it again"));
+        Assert.Empty(worker.Submitted); // written for the fresh session the owner asked for: not typed into the old one
+        Assert.Contains(o.Conversation, x => x.Kind == ExchangeKind.Note && x.Text.Contains("cannot start it again") && x.Text.Contains("Not sent: go"));
+        Assert.Contains(o.Conversation, x => x.Kind == ExchangeKind.Reply && x.Text.StartsWith("[AgentHub] No fresh session was started"));
     }
 
     [Fact]
@@ -625,6 +626,50 @@ public class PaneOrchestratorTests
     [InlineData("codex resume abc", "codex resume abc")] // other CLIs have no question box
     public void Claude_launches_have_the_question_box_turned_off(string command, string expected) =>
         Assert.Equal(expected, OrchestratorMessages.WithoutQuestionBox(command));
+
+    [Theory]
+    [InlineData("claude --resume 82baefee-5279-47b3-aef6-855e45902dde --disallowedTools AskUserQuestion", "claude --disallowedTools AskUserQuestion")]
+    [InlineData("claude -r 82baefee-5279-47b3-aef6-855e45902dde", "claude")]
+    [InlineData("claude --resume=82baefee-5279-47b3-aef6-855e45902dde --model opus", "claude --model opus")]
+    [InlineData("claude --resume --model opus", "claude --model opus")] // the picker: no id
+    [InlineData("claude --continue --fork-session", "claude")]
+    [InlineData("claude -c --model opus", "claude --model opus")]
+    [InlineData(@"""C:\Program Files\Claude\claude.exe"" --resume abc  --model opus", @"""C:\Program Files\Claude\claude.exe"" --model opus")]
+    [InlineData("claude  --model opus", "claude  --model opus")] // nothing to take out: left exactly as it was
+    [InlineData("codex resume 0199a213-81c0-7800-8aa1-bbab2a035a53", "codex")]
+    [InlineData("codex resume --last -m gpt-5", "codex -m gpt-5")]
+    [InlineData("codex -c model=o3", "codex -c model=o3")] // Codex's -c is a setting, not continue
+    [InlineData("pwsh -c claude --resume x", "pwsh -c claude --resume x")] // not an agent CLI: unchanged
+    public void A_fresh_session_does_not_reopen_the_earlier_conversation(string command, string expected) =>
+        Assert.Equal(expected, OrchestratorMessages.WithoutResume(command));
+
+    [Fact]
+    public async Task A_fresh_sessions_first_instruction_waits_until_the_cli_has_gone_quiet()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "agenthub-pane-quiet-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, ".agenthub"));
+        await File.WriteAllTextAsync(Path.Combine(dir, ".agenthub", "handoff.md"), "# Notes");
+        try
+        {
+            var worker = new ScriptedWorker { SessionLaunch = new SessionLaunch("claude", dir, "Pane Test", "Pane Test") };
+            var brain = new ScriptedBrain { Answer = m => m.Contains("new_worker_session") ? new PaneDecision(null, "Read .agenthub/handoff.md.", "") : new PaneDecision(null, "go", "") };
+            using var o = new PaneOrchestrator(worker, brain, "Orchestrator") { TurnSettle = TimeSpan.Zero, StopDelay = TimeSpan.Zero, StartupDelay = TimeSpan.Zero, StartupQuiet = TimeSpan.FromSeconds(2) };
+            await o.SendAsync("build it");
+            worker.Context(0.10);
+            worker.Context(0.80);
+            await Until(() => o.IsHandingOff);
+
+            worker.OutputSilentFor = TimeSpan.Zero; // the fresh CLI is still loading
+            worker.EndTurn("Handoff written.");
+            await Until(() => worker.Started.Count == 1);
+            await Task.Delay(300);
+            Assert.Equal(OrchestratorMessages.HandoffPrompt, worker.Submitted.Last()); // nothing typed into it yet
+
+            worker.OutputSilentFor = TimeSpan.FromSeconds(3); // its prompt is up
+            await Until(() => worker.Submitted.Last() == "Read .agenthub/handoff.md.");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
 
     [Fact]
     public void The_prompt_says_worker_questions_come_in_its_reply()

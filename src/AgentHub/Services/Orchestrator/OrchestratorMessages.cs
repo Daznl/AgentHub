@@ -37,6 +37,65 @@ public static class OrchestratorMessages
         return commandLine.TrimEnd() + " --disallowedTools " + QuestionBoxTool;
     }
 
+    /// <summary>
+    /// The command line for a fresh session started like the pane's: <paramref name="commandLine"/> without what reopens an
+    /// earlier conversation (Claude Code <c>--resume [id]</c>, <c>-r [id]</c>, <c>--resume=id</c>, <c>--continue</c>,
+    /// <c>-c</c>, <c>--fork-session</c>; Codex <c>resume [id|--last]</c>). A pane opened with <c>claude --resume &lt;id&gt;</c>
+    /// otherwise reopened the same conversation at every handoff (Emerging Risk run 2026-12-11: "fresh" session #2 started
+    /// at 314k tokens, over the handoff limit). Unchanged for other CLIs.
+    /// </summary>
+    public static string WithoutResume(string commandLine)
+    {
+        var source = Context.SessionContextReader.DetectSource(commandLine);
+        if (source == Context.ContextSource.None) return commandLine;
+        var tokens = Tokens(commandLine);
+        var kept = new List<string>(tokens.Count) { tokens[0] };
+        for (var i = 1; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            var next = i + 1 < tokens.Count ? tokens[i + 1] : null;
+            if (source == Context.ContextSource.ClaudeCode)
+            {
+                if (t is "--continue" or "-c" or "--fork-session" || t.StartsWith("--resume=", StringComparison.Ordinal)) continue;
+                if (t is "--resume" or "-r")
+                {
+                    if (next != null && !next.StartsWith('-')) i++; // its session id or search term
+                    continue;
+                }
+            }
+            else if (t == "resume")
+            {
+                if (next != null && (next == "--last" || !next.StartsWith('-'))) i++;
+                continue;
+            }
+            kept.Add(t);
+        }
+        return kept.Count == tokens.Count ? commandLine : string.Join(' ', kept);
+    }
+
+    /// <summary>The words of a command line, split on spaces outside double quotes; quotes are kept.</summary>
+    private static List<string> Tokens(string commandLine)
+    {
+        var tokens = new List<string>();
+        var sb = new System.Text.StringBuilder();
+        var quoted = false;
+        foreach (var c in commandLine.Trim())
+        {
+            if (c == '"') quoted = !quoted;
+            if (char.IsWhiteSpace(c) && !quoted)
+            {
+                if (sb.Length > 0) { tokens.Add(sb.ToString()); sb.Clear(); }
+                continue;
+            }
+            sb.Append(c);
+        }
+        if (sb.Length > 0) tokens.Add(sb.ToString());
+        return tokens;
+    }
+
+    /// <summary>How AgentHub starts a fresh worker session from the pane's launch: no resume, no question box.</summary>
+    public static string FreshSessionCommand(string commandLine) => WithoutQuestionBox(WithoutResume(commandLine));
+
     /// <summary>Shortens text to about <paramref name="max"/> characters, keeping the start (and the end, when <paramref name="keepTail"/>).</summary>
     public static string Cut(string text, int max, bool keepTail)
     {

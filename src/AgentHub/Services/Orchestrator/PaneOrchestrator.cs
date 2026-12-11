@@ -218,6 +218,10 @@ public sealed partial class PaneOrchestrator : IDisposable
     public TimeSpan HandoffTimeout { get; set; } = TimeSpan.FromMinutes(10);
     /// <summary>Time for a fresh CLI to show its prompt before its first instruction is typed, counted once its session runs.</summary>
     public TimeSpan StartupDelay { get; set; } = TimeSpan.FromSeconds(4);
+    /// <summary>After <see cref="StartupDelay"/>: the fresh CLI counts as at its prompt once it has printed nothing for this long.</summary>
+    public TimeSpan StartupQuiet { get; set; } = TimeSpan.FromSeconds(2);
+    /// <summary>Longest wait for a fresh CLI to go quiet before its first instruction is typed anyway.</summary>
+    public TimeSpan StartupLimit { get; set; } = TimeSpan.FromSeconds(60);
     /// <summary>
     /// How long a started session may take to report running. A hosted session runs only once its host process has started
     /// and connected, which can take several seconds (Tuesday run 2026-11-18: longer than the old fixed wait, and the run
@@ -351,8 +355,8 @@ public sealed partial class PaneOrchestrator : IDisposable
                   finished work. A full context makes the worker slower, costlier and more error-prone, and new work would hit the hard
                   limit midway. Keep the session only when the message continues the very task in progress (an answer to its question,
                   a correction, a fix to what it just did), when the worker is mid-task, or when the owner said to stay in this session.
-              Never twice in a row without new work in between, and never during an advanced-template run (it starts fresh sessions
-              at its own steps). With new_session set, tell the owner why in to_owner and put the new task in to_worker as usual: the
+              Never twice in a row without new work in between, and never on your own during an advanced-template run (it starts
+              fresh sessions at its own steps); when the owner asks for one in a run, set it (a). With new_session set, tell the owner why in to_owner and put the new task in to_worker as usual: the
               old session is only asked to write .agenthub/handoff.md, and AgentHub gives your instruction back to you when the fresh
               session starts, for its first instruction. Under the mark, keep the session; if a fresh one would still help, suggest it
               in to_owner.
@@ -629,7 +633,7 @@ public sealed partial class PaneOrchestrator : IDisposable
             _handoffRequested = false;
             Changed?.Invoke();
 
-            AddExchange(ExchangeKind.Note, $"Session #{_session} ended ({why}); starting session #{_session + 1}: {launch.Value.CommandLine} in {launch.Value.WorkingDirectory}.");
+            AddExchange(ExchangeKind.Note, $"Session #{_session} ended ({why}); starting session #{_session + 1}: {OrchestratorMessages.FreshSessionCommand(launch.Value.CommandLine)} in {launch.Value.WorkingDirectory}.");
             if (!await RestartWorkerAsync(launch.Value))
             {
                 AddExchange(ExchangeKind.Note, $"Session #{_session} did not start within {SessionStartTimeout.TotalSeconds:0} s. Start one in the pane; the orchestrator stays on.");
@@ -656,15 +660,20 @@ public sealed partial class PaneOrchestrator : IDisposable
     }
 
     /// <summary>
-    /// Why the orchestrator's own request for a fresh session cannot go ahead now; null when it can. A fresh session must have
-    /// reported on some work first, so a confused orchestrator cannot start session after session.
+    /// Why a fresh session cannot go ahead now; null when it can. On the orchestrator's own request a fresh session must have
+    /// reported on some work first, so a confused orchestrator cannot start session after session, and a run in progress
+    /// starts them only at its own steps. When the owner asked (<paramref name="ownerAsked"/>) only what makes it impossible
+    /// counts.
     /// </summary>
-    private string? NewSessionRefusal()
+    private string? NewSessionRefusal(bool ownerAsked = false)
     {
-        if (_handoffRequested || _restarting) return "a handoff is already under way";
-        if (Run is { State: RunState.Running }) return "an advanced-template run is in progress, and it starts fresh sessions at its own steps";
+        if (_restarting) return "a fresh session is starting now";
+        if (_handoffRequested && !ownerAsked) return "a handoff is already under way";
+        if (_handoffRequested) return null; // the fresh session that handoff starts gets the owner's instruction
         if (!_worker.IsRunning) return "the session is not running";
         if (_worker.SessionLaunch is null) return "AgentHub does not know how this session was started, so it cannot start it again";
+        if (ownerAsked) return null;
+        if (Run is { State: RunState.Running }) return "an advanced-template run is in progress, and it starts fresh sessions at its own steps";
         if (_session > 1 && !_workedThisSession) return $"session #{_session} has not finished any work yet";
         return null;
     }
@@ -693,13 +702,32 @@ public sealed partial class PaneOrchestrator : IDisposable
         _expectExit = false;
         _freshSession = true;
         _askInReplySent = false;
-        _worker.Start(OrchestratorMessages.WithoutQuestionBox(launch.CommandLine), launch.WorkingDirectory, launch.Title, launch.SessionName);
+        _worker.Start(OrchestratorMessages.FreshSessionCommand(launch.CommandLine), launch.WorkingDirectory, launch.Title, launch.SessionName);
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (!_worker.IsRunning && waited.Elapsed < SessionStartTimeout)
             await Task.Delay(SessionStartPoll, _disposeCts.Token);
         if (!_worker.IsRunning) return false;
         await Task.Delay(StartupDelay, _disposeCts.Token);
+        await WaitForPromptAsync();
         return true;
+    }
+
+    /// <summary>
+    /// Waits until the started CLI has printed something and then gone quiet for <see cref="StartupQuiet"/> (its prompt is up),
+    /// at most <see cref="StartupLimit"/>. A fixed wait was too short for a slow start (Emerging Risk run 2026-12-11: the first
+    /// instruction to session #2 was typed while it loaded and never reached it).
+    /// </summary>
+    private async Task WaitForPromptAsync()
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (waited.Elapsed < StartupLimit && _worker.IsRunning && !_worker.IsAtSecurityCheck)
+        {
+            var silent = _worker.OutputSilentFor;
+            if (silent != TimeSpan.MaxValue && silent >= StartupQuiet) return;
+            await Task.Delay(SessionStartPoll, _disposeCts.Token);
+        }
+        if (waited.Elapsed >= StartupLimit)
+            AddExchange(ExchangeKind.Note, $"Session #{_session} was still printing after {StartupLimit.TotalSeconds:0} s; going on.");
     }
 
     private static readonly TimeSpan SessionStartPoll = TimeSpan.FromMilliseconds(100);
@@ -807,12 +835,26 @@ public sealed partial class PaneOrchestrator : IDisposable
             if (workerReply is not null) { _lastReplyHandled = workerReply; _turnEndedWhileThinking = false; _workedThisSession = true; }
             if (d.Note.Length > 0) { Note = d.Note; Changed?.Invoke(); }
 
-            if (d.ToOwner != null) AddExchange(ExchangeKind.Reply, d.ToOwner);
+            // Judged before the step outcome: an owner's answer resumes a paused run, and a run in progress would then refuse the
+            // fresh session the owner asked for (Emerging Risk run 2026-12-11: "start a new session" went to the old session).
+            var ownerAsked = fromOwner is not null;
+            var refusal = d.NewSession is null ? null : NewSessionRefusal(ownerAsked);
+            if (d.ToOwner != null)
+                AddExchange(ExchangeKind.Reply, refusal is not null && ownerAsked
+                    ? $"[AgentHub] No fresh session was started: {refusal}. Nothing was sent to the worker. The orchestrator had answered: {d.ToOwner}"
+                    : d.ToOwner);
             var toWorker = d.ToWorker;
-            if (Run is { } run) toWorker = ApplyStepOutcome(run, d, stepAtAsk, fromOwner is not null, fallbackToWorker, out advance);
+            if (Run is { } run) toWorker = ApplyStepOutcome(run, d, stepAtAsk, ownerAsked, fallbackToWorker, out advance);
             if (d.NewSession is { } why)
             {
-                if (NewSessionRefusal() is { } refusal)
+                if (refusal is not null && ownerAsked)
+                {
+                    // Written for a fresh session: typed into the old one it would carry on there, as if the owner had not asked.
+                    AddExchange(ExchangeKind.Note, $"You asked for a fresh session ({why}), but {refusal}. Not sent: " + OrchestratorMessages.Cut(toWorker ?? "(nothing)", 200, keepTail: false));
+                    toWorker = null;
+                    if (Run is { State: RunState.Running } refused) PauseForProblem(refused, $"No fresh session was started: {refusal}.");
+                }
+                else if (refusal is not null)
                     AddExchange(ExchangeKind.Note, $"The orchestrator asked for a fresh session ({why}), but {refusal}.");
                 else
                 {

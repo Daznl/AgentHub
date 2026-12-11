@@ -376,6 +376,65 @@ public class TemplateRunTests
         Assert.Contains("new_session", PaneDecision.RunSchema);
     }
 
+    // Emerging Risk run 2026-12-11: paused on an escalation (az login), the owner wrote "start a new session and continue". The
+    // answer resumed the run first, so the fresh session was then refused as "a run is in progress", and the instruction written
+    // for the fresh session went into the old one, while the owner was told a fresh session was starting.
+    [Fact]
+    public async Task The_owner_can_ask_for_a_fresh_session_while_a_run_is_paused_on_an_escalation()
+    {
+        var worker = new ScriptedWorker
+        {
+            LastReply = "Blocked: az login needed.",
+            SessionLaunch = new SessionLaunch("claude --resume 82baefee-5279-47b3-aef6-855e45902dde", @"C:\My Project", "My Project", "My Project"),
+        };
+        var brain = new ScriptedBrain
+        {
+            Answer = m => m.Contains("new_worker_session") ? new PaneDecision(null, "Read .agenthub/handoff.md, then finish stage 1.", "", StepOutcome.Continuing)
+                : m.Contains("[FROM OWNER]") ? new PaneDecision("Starting a fresh session as you asked.", "Finish stage 1 from the handoff.", "", StepOutcome.Continuing, NewSession: "the owner asked")
+                : new PaneDecision("Please run az login.", null, "blocked on az login", StepOutcome.Escalate),
+        };
+        using var o = Attach(worker, brain);
+        await o.GoAsync("s1-watch");
+        Assert.Equal(PauseCause.Escalation, o.Run!.Cause);
+
+        await o.SendAsync("start a new session and continue");
+
+        Assert.Equal(RunState.Running, o.Run.State);
+        await Until(() => o.IsHandingOff);
+        Assert.Equal([OrchestratorMessages.HandoffPrompt], worker.Submitted); // the old session only writes its handoff
+        Assert.DoesNotContain(o.Conversation, x => x.Text.Contains("run is in progress"));
+
+        worker.EndTurn("Handoff written.");
+        await Until(() => o.Session == 2 && worker.Submitted.Count == 2);
+        Assert.Equal(1, worker.Stops);
+        Assert.Equal([@"claude --disallowedTools AskUserQuestion in C:\My Project"], worker.Started); // fresh: not the old conversation resumed
+        Assert.Contains("\"\"\"\nFinish stage 1 from the handoff.\n\"\"\"", brain.Messages.Last()); // carried to the fresh session's briefing
+        Assert.Equal("Read .agenthub/handoff.md, then finish stage 1.", worker.Submitted.Last());
+        Assert.Equal("s1-watch", o.Run.Current!.Step.Id);
+    }
+
+    [Fact]
+    public async Task A_fresh_session_the_owner_asked_for_that_cannot_start_sends_nothing_and_says_so()
+    {
+        var worker = new ScriptedWorker { LastReply = "Blocked: az login needed.", SessionLaunch = null };
+        var brain = new ScriptedBrain
+        {
+            Answer = m => m.Contains("[FROM OWNER]") ? new PaneDecision("Starting a fresh session as you asked.", "Finish stage 1 from the handoff.", "", StepOutcome.Continuing, NewSession: "the owner asked")
+                : new PaneDecision("Please run az login.", null, "blocked on az login", StepOutcome.Escalate),
+        };
+        using var o = Attach(worker, brain);
+        await o.GoAsync("s1-watch");
+
+        await o.SendAsync("start a new session and continue");
+
+        Assert.Empty(worker.Submitted); // written for a fresh session: never typed into the old one
+        Assert.False(o.IsHandingOff);
+        Assert.Equal(RunState.Paused, o.Run!.State);
+        Assert.Equal(PauseCause.Problem, o.Run.Cause);
+        var reply = o.Conversation.Last(x => x.Kind == ExchangeKind.Reply).Text;
+        Assert.StartsWith("[AgentHub] No fresh session was started: AgentHub does not know how this session was started", reply);
+    }
+
     [Fact]
     public async Task Pause_stops_the_run_where_it_is_and_go_picks_it_up_from_the_workers_latest_reply()
     {
