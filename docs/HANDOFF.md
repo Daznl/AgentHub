@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (evening): Save undid the helper's work
+
+Owner pressed 💾 Save on a template and lost what the helper had made. Likely: the helper (full session since #74) edited the template file on disk itself; the editor's draft predated that and Save (`AcceptDraftAsync`) put it over. Not proven (`orchestration/` untracked in Emerging Risk, helper keeps no transcript); the helper's version is lost. Fixes: `TemplateHelper.TemplateFilesRule` = `--disallowedTools Edit(orchestration/**)` (checked by hand: refused for absolute and relative paths, written without it; the live test `Live_it_cannot_write_a_template_file_itself` also passes without the rule, as the prompt alone stops it); Save compares `_diskStamp` (hashes of template and draft at edit start, draft refreshed after own writes) and asks before overwriting. Bash could still write there (owner's rules decide).
+
 ## Side piece, 2026-12-11 (evening): helper instructions in a Context window
 
 Owner: the helper's CLAUDE.md should open like every other context panel, editable, with a Claude agent to help. **✎ Instructions** now opens `ContextWindow.ShowSingle` (one file, own heading) via `MainWindow.ShowTemplateHelperInstructions` (one reused window), not Notepad. `InstructionFile` has an optional `Scope` so the review/request helper is told what the file is (`TemplateHelper.InstructionsEntry`) instead of "user-wide". 541 tests passed, 12 skipped.
