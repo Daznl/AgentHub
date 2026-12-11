@@ -217,6 +217,30 @@ public sealed partial class PaneOrchestrator
             AddExchange(ExchangeKind.Note, "Run carries on.");
         }
 
+        if (d.SkipTo is { } target)
+        {
+            var to = run.IndexOfStep(target);
+            var refusal = d.Outcome != StepOutcome.Done ? "a skip goes with step_outcome \"done\" only"
+                : !fromOwner ? "only your word can skip steps, and this was not an answer to you"
+                : to < 0 ? $"the template has no step \"{target}\""
+                : to <= run.CurrentIndex ? $"\"{target}\" is not after the current step"
+                : null;
+            if (refusal is not null)
+            {
+                NotSent("the run did not skip");
+                PauseForProblem(run, $"The orchestrator asked to skip to \"{target}\", but {refusal}. Nothing was skipped. Press Go to carry on from this step, or send the run on from another step yourself.");
+                return null;
+            }
+            NotSent("the run skips ahead; the step it goes on from gives the worker its instruction");
+            var skipped = to - run.CurrentIndex - 1;
+            CompleteStep(run, at);
+            run.Start(target);
+            _stepBegun = null;
+            AddExchange(ExchangeKind.Note, $"Skipped {skipped} step{(skipped == 1 ? "" : "s")} on your word. Run goes on from: {run.Current?.Step.DisplayTitle} ({run.Progress}).");
+            advance = true;
+            return null;
+        }
+
         switch (d.Outcome)
         {
             case StepOutcome.Done:
@@ -309,7 +333,7 @@ public sealed partial class PaneOrchestrator
             ===== RUN: YOU FOLLOW AN ADVANCED TEMPLATE =====
             The owner has laid out the work as a fixed sequence of stages and steps: the advanced template "{{template.Name}}", outlined below.
             AgentHub keeps the place in it. Once the owner presses Go, every message has a [RUN] section naming the CURRENT STEP.
-            - Work on the current step only. Never start a later step, skip one or change the order, however obvious the next move looks.
+            - Work on the current step only. Never start a later step, skip one or change the order, however obvious the next move looks; a skip is the owner's alone (skip_to, below).
             - [RUN] is the truth, not the outline below: the owner can change the plan, pause the run, or send it on from another step.
             - Your JSON has a fourth field, step_outcome, your word on the current step:
               "done": the step is complete, judged from the worker's reply (or the owner's answer). AgentHub moves to the next step and asks
@@ -319,6 +343,10 @@ public sealed partial class PaneOrchestrator
               "escalate": something unexpected happened, the worker asks what the owner's instructions do not answer, or the step cannot
               be done as written. Say what and why in to_owner. The run pauses until the owner answers; to_worker is not sent.
               null: no step is concerned (the run has not started, is paused by the owner, or is finished).
+            - Your JSON has a sixth field, skip_to: null, except when the owner says to skip steps (or says yes to your offer to). Then
+              step_outcome "done" and skip_to the id of the step to go on from (ids are in the outline below); AgentHub marks the steps
+              between as skipped and starts that one. It refuses a skip that is not an answer to the owner. When the worker has done
+              later steps already (the owner may have set it going in its terminal), offer the owner that skip, naming the step.
             - Do not call a step done on the worker's say-so alone when a quick look can check it (the branch exists, the file was written).
             - The steps, by kind:
               instruct: on step_started, send the step's text to the worker as its instruction, adding only what it needs to carry it out
@@ -357,7 +385,7 @@ public sealed partial class PaneOrchestrator
                     StepState.Skipped => " (skipped)",
                     _ => "",
                 };
-                sb.Append($"  - [{AdvancedTemplate.KindName(step.Kind)}] {step.DisplayTitle}{(step.Escalate ? " (escalation point)" : "")}{mark}\n");
+                sb.Append($"  - [{AdvancedTemplate.KindName(step.Kind)}] {step.Id}: {step.DisplayTitle}{(step.Escalate ? " (escalation point)" : "")}{mark}\n");
             }
         }
         return sb.ToString().TrimEnd();

@@ -102,6 +102,9 @@ public sealed class TemplateRun
         }
     }
 
+    /// <summary>The step's place, from 0; -1 when no step has that id.</summary>
+    public int IndexOfStep(string stepId) => IndexOf(stepId);
+
     private int IndexOf(string stepId)
     {
         for (var i = 0; i < Steps.Count; i++)
