@@ -20,8 +20,9 @@ namespace AgentHub;
 
 // ✏ Editing a template. Every change goes to the draft beside the file (orchestration/<id>.draft.json), written a moment
 // after the last keystroke; 💾 Save puts the draft in the template's place (AdvancedTemplateStore.AcceptDraftAsync), which
-// refuses a draft with problems; 🗑 Discard drops it. A run on a pane keeps the version it was given until ⤵ Apply to this
-// run, and only while it stands still; the steps it has reached are locked here, as ProblemsWith would refuse changing them.
+// refuses a draft with problems; 🗑 Discard drops it. Save also reaches the run on a pane that follows the template
+// (GiveSavedToRun): not started, it takes the new version; started, the owner is asked once; running, it keeps its version
+// until paused and ⤵ Apply to this run. The steps a run has reached are locked here, as ProblemsWith would refuse changing them.
 public partial class AdvancedTemplatesWindow
 {
     private AdvancedTemplate? _draft;
@@ -135,9 +136,7 @@ public partial class AdvancedTemplatesWindow
             }
             await _store.AcceptDraftAsync(id);
             Reload(id, force: true);
-            var stale = _shownRun is { } bound && bound.Orchestrator.Run is { } run && _shownFile?.Template is { } saved && saved.Serialize() != run.Template.Serialize();
-            StatusText.Text = $"Saved {_store.PathFor(id)} · {DateTime.Now:HH:mm:ss}" +
-                              (stale ? $". The run on {_shownRun!.Pane} still follows the version it was given: ⤵ Apply to this run gives it this one." : "");
+            StatusText.Text = $"Saved {_store.PathFor(id)} · {DateTime.Now:HH:mm:ss}" + GiveSavedToRun(id);
         }
         catch (Exception ex) when (ex is InvalidOperationException or FormatException or IOException or UnauthorizedAccessException)
         {
@@ -267,7 +266,7 @@ public partial class AdvancedTemplatesWindow
         EditStateText.Text = where + (problems == 0 ? " · ready to save" : problems == 1 ? " · 1 problem to fix before saving" : $" · {problems} problems to fix before saving");
         SaveDraftBtn.IsEnabled = problems == 0;
         SaveDraftBtn.ToolTip = problems == 0
-            ? "Put the draft in the template's place. A run on a pane keeps the version it has until you ⤵ Apply this one to it."
+            ? "Put the draft in the template's place. A run of it on a pane that has not started takes it too; one that has started is asked about; a running one keeps its version until you pause it and ⤵ Apply."
             : "The draft has problems (listed above): fix them first.";
         ToolTipService.SetShowOnDisabled(SaveDraftBtn, true);
     }
@@ -289,15 +288,15 @@ public partial class AdvancedTemplatesWindow
         var pane = _shownRun?.Pane ?? "a pane";
         if (run.State == RunState.Ready)
         {
-            yield return $"The run on {pane} has not started: once saved, ⤵ Apply to this run gives it this version.";
+            yield return $"The run on {pane} has not started: 💾 Save gives it this version too.";
             yield break;
         }
         if (draft.Validate().Count > 0) yield break;
         var problems = run.ProblemsWith(draft);
         var reached = run.StartedStepIds.Count;
         yield return problems.Count == 0
-            ? $"🔒 The run on {pane} has reached {(reached == 1 ? "1 step" : reached + " steps")}: they stay as they are. Once saved, ⤵ Apply to this run gives it this version" +
-              (run.State == RunState.Running ? " (pause it first)." : ".")
+            ? $"🔒 The run on {pane} has reached {(reached == 1 ? "1 step" : reached + " steps")}: they stay as they are. " +
+              (run.State == RunState.Running ? "It is running, so it keeps its version: pause it, then ⤵ Apply to this run." : "💾 Save asks whether it takes this version.")
             : $"⚠ The run on {pane} could not be given this version: " + string.Join(" ", problems);
     }
 
@@ -314,6 +313,61 @@ public partial class AdvancedTemplatesWindow
         if (_settingFields || _draft is not { } draft) return;
         draft.Description = string.IsNullOrWhiteSpace(DraftDescriptionBox.Text) ? null : DraftDescriptionBox.Text;
         DraftChanged(redraw: false);
+    }
+
+    // ---- Save reaches the run ----
+
+    /// <summary>
+    /// After 💾 Save: the run on a pane that follows <paramref name="id"/> gets the saved version. Not started, without a
+    /// question; started, after one; running, not at all (it says to pause, then ⤵ Apply). Returns words for the status line.
+    /// </summary>
+    private string GiveSavedToRun(string id)
+    {
+        if (!_runs.TryGetValue(id, out var bound) || bound.Orchestrator.Run is not { } run) return "";
+        AdvancedTemplate saved;
+        try { saved = _store.Read(id); }
+        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { return ". The saved template cannot be read back: " + ex.Message; }
+        switch (run.OnSave(saved))
+        {
+            case SaveReach.Same:
+                return "";
+            case SaveReach.Running:
+                return $". The run on {bound.Pane} is running, so it keeps its version: ⏸ Pause it, then ⤵ Apply to this run.";
+            case SaveReach.Refused:
+                return $". The run on {bound.Pane} keeps its version: " + string.Join(" ", run.ProblemsWith(saved));
+            case SaveReach.Ask:
+                var reached = run.StartedStepIds.Count;
+                var text = $"The run on {bound.Pane} has started ({run.Progress}).\n\nGive it this version too? " +
+                           $"The {(reached == 1 ? "step" : reached + " steps")} it has reached stay as they are; {ChangeCounts(run, saved)}.";
+                if (MessageBox.Show(this, text, "Saved: update the run?", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return $". The run on {bound.Pane} keeps the version it had: ⤵ Apply to this run gives it this one.";
+                break;
+        }
+        return ApplyToRun(bound, saved) is { } failed
+            ? $". The run on {bound.Pane} could not be given it: {failed}"
+            : $", and the run on {bound.Pane} follows it now · {bound.Orchestrator.Run?.Progress}";
+    }
+
+    /// <summary>Gives <paramref name="bound"/>'s run <paramref name="saved"/>; the reason when it could not.</summary>
+    private string? ApplyToRun(BoundRun bound, AdvancedTemplate saved)
+    {
+        try { bound.Orchestrator.ApplyTemplate(saved); }
+        catch (InvalidOperationException ex) { return ex.Message; }
+        if (_shownFile is { } file) Reload(file.Id, force: true);
+        return null;
+    }
+
+    /// <summary>"3 steps added, 1 step changed": how <paramref name="saved"/> differs from what <paramref name="run"/> follows.</summary>
+    private static string ChangeCounts(TemplateRun run, AdvancedTemplate saved)
+    {
+        var ids = run.Steps.Select(s => s.Step.Id).ToHashSet(StringComparer.Ordinal);
+        var savedIds = saved.AllSteps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var added = savedIds.Count(id => !ids.Contains(id));
+        var removed = ids.Count(id => !savedIds.Contains(id));
+        var changed = saved.AllSteps.Count(s => ids.Contains(s.Id) && !run.Steps.First(r => r.Step.Id == s.Id).Step.SameAs(s));
+        string Count(int n, string what) => n == 1 ? $"1 step {what}" : $"{n} steps {what}";
+        var parts = new[] { Count(added, "added"), Count(removed, "removed"), Count(changed, "changed") }.Where(s => !s.StartsWith("0 ")).ToList();
+        return parts.Count == 0 ? "only the names and order change" : string.Join(", ", parts);
     }
 
     // ---- Apply to this run ----
@@ -345,23 +399,12 @@ public partial class AdvancedTemplatesWindow
                 "Apply to this run", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        var ids = run.Steps.Select(s => s.Step.Id).ToHashSet(StringComparer.Ordinal);
-        var savedIds = saved.AllSteps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        var added = savedIds.Count(id => !ids.Contains(id));
-        var removed = ids.Count(id => !savedIds.Contains(id));
-        var changed = saved.AllSteps.Count(s => ids.Contains(s.Id) && !run.Steps.First(r => r.Step.Id == s.Id).Step.SameAs(s));
-        string Count(int n, string what) => n == 1 ? $"1 step {what}" : $"{n} steps {what}";
-        var text = $"Have the run on {bound.Pane} follow the template as it is saved now?\n\n" +
-                   string.Join(", ", new[] { Count(added, "added"), Count(removed, "removed"), Count(changed, "changed") }.Where(s => !s.StartsWith("0 "))) +
+        var text = $"Have the run on {bound.Pane} follow the template as it is saved now?\n\n" + ChangeCounts(run, saved) +
                    ". Steps the run has done keep their ticks; the orchestrator is shown the new outline with its next message.";
         if (MessageBox.Show(this, text, "Apply to this run", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        try
-        {
-            bound.Orchestrator.ApplyTemplate(saved);
-            Reload(file.Id, force: true);
-            StatusText.Text = $"The run on {bound.Pane} follows the saved template now · {bound.Orchestrator.Run?.Progress}";
-        }
-        catch (InvalidOperationException ex) { StatusText.Text = "Not applied: " + ex.Message; }
+        StatusText.Text = ApplyToRun(bound, saved) is { } failed
+            ? "Not applied: " + failed
+            : $"The run on {bound.Pane} follows the saved template now · {bound.Orchestrator.Run?.Progress}";
     }
 
     // ---- The tree's editing controls ----

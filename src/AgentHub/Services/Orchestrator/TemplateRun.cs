@@ -16,6 +16,21 @@ public enum RunState
     Finished,
 }
 
+/// <summary>What saving a template means for a run of it (<see cref="TemplateRun.OnSave"/>).</summary>
+public enum SaveReach
+{
+    /// <summary>The run already follows exactly this version.</summary>
+    Same,
+    /// <summary>Not started: it takes the saved version without a question.</summary>
+    Take,
+    /// <summary>Started and standing still: the owner is asked once whether it takes the saved version.</summary>
+    Ask,
+    /// <summary>Running: it cannot be changed mid-step; pause it, then ⤵ Apply.</summary>
+    Running,
+    /// <summary>The saved version changes steps the run has reached (<see cref="TemplateRun.ProblemsWith"/>).</summary>
+    Refused,
+}
+
 public enum PauseCause
 {
     /// <summary>The owner pressed Pause.</summary>
@@ -262,6 +277,19 @@ public sealed class TemplateRun
             break;
         }
         return problems;
+    }
+
+    /// <summary>
+    /// What 💾 Save does for this run with the template as saved (owner, 2026-12-11: "what is the point of the save button?"):
+    /// a run not started takes it by itself, one that has started is asked about once, a running one is left alone.
+    /// </summary>
+    public SaveReach OnSave(AdvancedTemplate saved)
+    {
+        if (saved.Serialize() == Template.Serialize()) return SaveReach.Same;
+        var state = State;
+        if (state == RunState.Running) return SaveReach.Running;
+        if (ProblemsWith(saved).Count > 0) return SaveReach.Refused;
+        return state == RunState.Ready ? SaveReach.Take : SaveReach.Ask;
     }
 
     /// <summary>

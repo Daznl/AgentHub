@@ -316,4 +316,30 @@ public class TemplateEditingTests : IDisposable
         Assert.Equal("s1-build", back.Current!.Step.Id);
         Assert.Contains(back.Steps, s => s.Step.Id == "s1-lint");
     }
+
+    // ---- 💾 Save reaches the run (owner, 2026-12-11: "what is the point of the save button?") ----
+
+    [Fact]
+    public void Save_gives_a_run_not_started_the_new_version_without_asking()
+    {
+        var run = new TemplateRun(StagedBuild());
+        Assert.Equal(SaveReach.Same, run.OnSave(StagedBuild()));
+        Assert.Equal(SaveReach.Take, run.OnSave(WithLint()));
+    }
+
+    [Fact]
+    public void Save_asks_for_a_started_run_and_leaves_a_running_one_alone()
+    {
+        var run = new TemplateRun(StagedBuild());
+        run.Start();
+        run.CompleteCurrent(); // s1-branch done, at s1-build
+        Assert.Equal(SaveReach.Running, run.OnSave(WithLint()));
+
+        run.Pause(PauseCause.Owner, "Paused by you.");
+        Assert.Equal(SaveReach.Ask, run.OnSave(WithLint()));
+
+        var changedDone = StagedBuild();
+        changedDone.Stages[0].Steps[0].Branch = "feature/other";
+        Assert.Equal(SaveReach.Refused, run.OnSave(changedDone));
+    }
 }
