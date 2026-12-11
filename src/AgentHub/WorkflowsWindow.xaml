@@ -105,7 +105,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Handoff at %" Style="{StaticResource Label}" />
-                        <TextBox x:Name="ThresholdBox" Style="{StaticResource FieldInput}" ToolTip="Context window % at which the session hands off to a fresh one (40–95). Blank: the Handoff at field in the orchestrator box decides, starting from its last value." />
+                        <TextBox x:Name="ThresholdBox" Style="{StaticResource FieldInput}" ToolTip="Context window % at which the session hands off to a fresh one (20–95). Blank: the Handoff at field in the orchestrator box decides, starting from its last value." />
                     </StackPanel>
                 </Grid>
 

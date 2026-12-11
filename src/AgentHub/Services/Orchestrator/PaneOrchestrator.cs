@@ -209,7 +209,7 @@ public sealed partial class PaneOrchestrator : IDisposable
         return $" The worker's context holds {c.UsedTokens:N0} tokens, over the {FreshSessionMark(c):N0}-token fresh-session mark: " +
             "if what comes next is new work rather than the task in progress, set new_session and put that work in to_worker.";
     }
-    public const double MinContextThreshold = 0.40;
+    public const double MinContextThreshold = 0.20;
     public const double MaxContextThreshold = 0.95;
 
     /// <summary>The worker's latest context reading, for the box (null until the first one).</summary>

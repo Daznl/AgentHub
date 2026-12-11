@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (later): handoff floor 20 %
+
+Owner typed 30 and it snapped to 40 (the old floor). Floor now 20 % (`PaneOrchestrator.MinContextThreshold`, used by the template clamps too). Safe: a session whose starting size is already over the limit hands off halfway to full instead (`OnContextChanged` baseline), so no handoff loop.
+
 ## Side piece, 2026-12-11: handoff limit − / + in the orchestrator box
 
 Owner: could see the **Handoff at** limit in a running orchestrator's box but not change it, and found no limit in the 🗺 Advanced Templates builder (it has none; only 📚 Templates does). Owner chose: no template field, make the box editable. The code already took typing, so the cause is not pinned (suspected: the WebView2 terminal keeps keyboard focus). Added **−** / **+** buttons and the mouse wheel over the number (`TerminalPaneControl.StepOrchestratorThreshold`): 5 % steps to the next multiple of 5, 40–95, applied 900 ms after the last click so several clicks are one change. Typing still works. Not checked on screen (tests/ui opens windows on the owner's desktop); if typing still fails, look at WebView2 focus. 539 tests passed, 11 skipped, 0 warnings.

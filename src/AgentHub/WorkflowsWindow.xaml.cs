@@ -97,7 +97,7 @@ public partial class WorkflowsWindow : Window
         w.UseWhen = UseWhenBox.Text.Trim();
         w.Model = (ModelCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() is { Length: > 0 } m ? m : "sonnet";
         var t = ThresholdBox.Text.Replace("%", "").Trim();
-        w.ContextThreshold = double.TryParse(t, out var v) ? Math.Clamp(v > 1 ? v / 100 : v, 0.40, 0.95) : null;
+        w.ContextThreshold = double.TryParse(t, out var v) ? Math.Clamp(v > 1 ? v / 100 : v, PaneOrchestrator.MinContextThreshold, PaneOrchestrator.MaxContextThreshold) : null;
         w.InputsText = InputsBox.Text;
         w.Instructions = InstructionsBox.Text;
     }

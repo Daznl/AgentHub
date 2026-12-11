@@ -81,7 +81,7 @@ public sealed class AppSettings
     public string GodotCommand { get; set; } = "godot";
 
     /// <summary>
-    /// Context window fraction (0.40–0.95) at which a pane orchestrator (🧭 Orchestrate) hands its session off to a fresh one,
+    /// Context window fraction (0.20–0.95) at which a pane orchestrator (🧭 Orchestrate) hands its session off to a fresh one,
     /// when the picked workflow sets none. The field in the orchestrator box changes it live and saves it here for the next one.
     /// </summary>
     public double PaneOrchestratorContextThreshold { get; set; } = 0.75;
