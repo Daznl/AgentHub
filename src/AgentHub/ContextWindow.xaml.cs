@@ -52,6 +52,7 @@ public partial class ContextWindow : Window
     public void ShowGlobal(InstructionCli? preferred)
     {
         Folder = null;
+        _scopeLabel = null;
         Title = "AgentHub - Context";
         HeadingText.Text = "Context";
         SubheadingText.Text = "Standing instructions each CLI loads in every folder. Saved edits apply to new sessions.";
@@ -67,6 +68,7 @@ public partial class ContextWindow : Window
         if (Folder is not null && !string.Equals(Folder, folder, StringComparison.OrdinalIgnoreCase) && !ConfirmLeave()) return false;
         var name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } n ? n : folder;
         Folder = folder;
+        _scopeLabel = null;
         Title = $"AgentHub - Repo context - {name}";
         HeadingText.Text = $"Repo context · {name}";
         SubheadingText.Text = folder;
@@ -74,6 +76,24 @@ public partial class ContextWindow : Window
         ShowFiles(InstructionFiles.RepoFiles(folder), preferred);
         return true;
     }
+
+    /// <summary>
+    /// Shows one instruction file of AgentHub's own, such as the Template helper's CLAUDE.md, with the same editor and
+    /// helper as the user-wide and repository files. <paramref name="scopeLabel"/> names it in the helper's line.
+    /// </summary>
+    public void ShowSingle(string heading, string subheading, InstructionFile file, string scopeLabel)
+    {
+        Folder = null;
+        _scopeLabel = scopeLabel;
+        Title = "AgentHub - " + heading;
+        HeadingText.Text = heading;
+        SubheadingText.Text = subheading;
+        SubheadingText.ToolTip = file.Path;
+        ShowFiles([file], file.Cli);
+    }
+
+    /// <summary>What the shown file is, in the helper's "Suggests edits to …" line; null: user-wide or this repository.</summary>
+    private string? _scopeLabel;
 
     private void ShowFiles(IReadOnlyList<InstructionFile> files, InstructionCli? preferred)
     {
@@ -153,7 +173,7 @@ public partial class ContextWindow : Window
         FilePathText.ToolTip = $"{file.Path}\n{file.Note}";
         RefreshState();
         StatusText.Text = status ?? file.Note;
-        HelperTarget.Text = $"Suggests edits to {Path.GetFileName(file.Path)} · {(Folder is null ? "user-wide" : "this repository")}";
+        HelperTarget.Text = $"Suggests edits to {Path.GetFileName(file.Path)} · {_scopeLabel ?? (Folder is null ? "user-wide" : "this repository")}";
         SelectTab(file);
         Editor.Focus();
     }

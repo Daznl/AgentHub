@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (evening): helper instructions in a Context window
+
+Owner: the helper's CLAUDE.md should open like every other context panel, editable, with a Claude agent to help. **✎ Instructions** now opens `ContextWindow.ShowSingle` (one file, own heading) via `MainWindow.ShowTemplateHelperInstructions` (one reused window), not Notepad. `InstructionFile` has an optional `Scope` so the review/request helper is told what the file is (`TemplateHelper.InstructionsEntry`) instead of "user-wide". 541 tests passed, 12 skipped.
+
 ## Side piece, 2026-12-11 (later still): Template helper as a full Claude Code session
 
 Owner: the helper said it could not update the plan or anything else; wanted it to do what a standard Claude Code session does, with its own editable CLAUDE.md. `TemplateHelper.Arguments` now: cwd = project, no `--tools`/`--setting-sources ""`/`--strict-mcp-config`, `--permission-mode acceptEdits`, `--add-dir C:\data\agenthub\template-helper`. Other tools follow the owner's own permission rules (headless, so an unlisted Bash command is refused, not asked). Own instructions: `TemplateHelper.InstructionsFile` (`C:\data\agenthub\template-helper\CLAUDE.md`), seeded with `DefaultInstructions` (the "building from a plan" defaults moved out of the fixed prompt), appended to the prompt each request, opened by **✎ Instructions** (`AppHelperPane.EditInstructions`, Notepad). Kept: templates come back as JSON and go to the draft (prompt forbids writing `orchestration/`, not enforced by a deny rule); no saved session. Live test `Live_it_updates_the_plan_when_asked` passed (7 s). If the owner wants Bash without allow rules: `bypassPermissions` was not chosen; ask.

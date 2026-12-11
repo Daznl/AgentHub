@@ -71,9 +71,9 @@ public static class InstructionReview
     /// <summary>The message sent on stdin: what the file is, where it applies, and its text.</summary>
     public static string BuildRequest(InstructionFile file, string text, string? repoFolder)
     {
-        var scope = repoFolder is null
+        var scope = file.Scope ?? (repoFolder is null
             ? "User-wide file: the CLI loads it in every folder, before any repository's own file."
-            : $"Repository file for {repoFolder}: loaded only for sessions in that repository.";
+            : $"Repository file for {repoFolder}: loaded only for sessions in that repository.");
         return $"""
             File: {file.Label} ({file.Path})
             For: {CliName(file.Cli)}

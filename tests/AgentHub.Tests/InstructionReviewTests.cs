@@ -153,6 +153,15 @@ public class InstructionReviewTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_file_of_AgentHubs_own_says_its_own_scope_rather_than_user_wide()
+    {
+        var helper = AgentHub.Services.Orchestrator.TemplateHelper.InstructionsEntry;
+        var request = InstructionReview.BuildRequest(helper, "x", repoFolder: null);
+        Assert.Contains("Template helper's own instructions", request);
+        Assert.DoesNotContain("User-wide", request);
+    }
+
+    [Fact]
     public void Arguments_turn_off_tools_and_the_users_own_settings()
     {
         var args = InstructionReview.Arguments().ToList();
