@@ -15,7 +15,7 @@ Status (2026-11-13): the file format, its checks and the project store are built
 7. **🗺 Run** in the orchestrator's box brings the window back. **✕ Detach** takes the orchestrator off; the run stays, paused, in **⏯ Runs**.
 8. **◨ Tree** in the orchestrator's box shows the run tree beside the session, without leaving the Cockpit, and hides it again (so does **✕** in the tree's corner). It is hidden until asked for, and stays open for the pane's next run. Each stage and step is a small card on a trunk, in the run's order: done is green with a ✓, the step the run is at is outlined blue with a ●, its stage is blue, skipped steps are dimmed. A click on a step opens it: the whole title, its kind and state, its text, and **⚑ pauses for you** on an escalation point; a second click closes it. The tree follows the run down once per step and scrolls on its own. It only shows the run; Go, Pause and going on from a step stay in the window (`RunTreePanel`, `RunTreeView`; tests `RunTreeViewTests`, `RunTreePanelTests`, `tests/ui/run-tree-panel.ps1`).
 
-The run follows the template as it was when the orchestrator was attached; the window says so when the file has changed since, and offers **⤵ Apply to this run** (see "Editing" below).
+The run follows the template as it was when the orchestrator was attached. 💾 Save in the window gives it the new version (see "Editing" below); when the file changed some other way, the window says so and offers **⤵ Apply to this run**.
 
 ## Paused runs: ⏯ Runs
 
@@ -53,9 +53,9 @@ Every change goes to `orchestration/<id>.draft.json` a moment after it is made; 
 
 ### Changing a template while it is run
 
-A run keeps the template it was given until the owner gives it another:
+A run on a pane keeps the template it was given until the owner gives it another, and 💾 Save is how (owner, 2026-12-11: "what is the point of the save button?"):
 
-- Saving changes the file, not the run. While the saved template differs from the run's, the run bar offers **⤵ Apply to this run**. It is disabled while the run is running: pause it first. A ready, paused or finished run can take it.
+- Saving changes the file and the run of it on a pane (TemplateRun.OnSave, AdvancedTemplatesWindow.GiveSavedToRun): a run not started (ready) takes the saved version without a question; a paused or finished one is asked about once (No keeps its version); a running one keeps its version and the status line says to pause it, then **⤵ Apply to this run**. A saved run on disk with no pane keeps its copy. While the saved template differs from the run's, the run bar offers **⤵ Apply to this run**; it is disabled while the run is running.
 - **Only steps the run has not reached can change.** The steps it has done or skipped and the one it is at stay as they are, in their place; new steps go after the step it is at. The editor shows those steps with 🔒 and without tools, and says when the draft could not be given to the run and why. Apply checks again (`TemplateRun.ProblemsWith`) and says what stops it.
 - Applied, the run is rebuilt on the new template (`TemplateRun.Rebase`): steps keep their state by id, new ones are to do, a paused run stays paused as it was (an escalation or a question too), and a finished run that was given new steps is paused at the first of them. The saved run (`run.json`) holds the new template from then on.
 - The orchestrator is told with its next message: its `[RUN]` section carries the new outline once, with the steps done, skipped and current marked. Its system prompt keeps the outline it was attached with and says `[RUN]` wins.
@@ -72,7 +72,7 @@ What it builds or changes is never saved by it. AgentHub writes it as the templa
 
 It runs Claude Code in print mode on your own login (the command in Settings → Agents) as a standard session in the project folder: every tool, your settings, permission rules, hooks and MCP servers, the project's `CLAUDE.md`, file edits accepted (`--permission-mode acceptEdits`); anything else your permission rules do not allow is refused, and it says so. So it can update the plan or any other file when you ask, and says which files it changed. Its own instructions are `C:\data\agenthub\template-helper\CLAUDE.md`, opened by **✎ Instructions** in its header in a Context window like every other instruction file (the same editor, Save, reload, and the crab that suggests edits): written on first use with the default way to build from a plan, then yours to edit (the helper may edit it too when asked), read again on every request and added after its fixed rules (reply format, step kinds, ids). No saved session: the conversation goes with each request. It cannot write `orchestration/` itself: its edit tools are refused there (`--disallowedTools "Edit(orchestration/**)"`), so a template always comes back to the draft. **💾 Save** also checks the template file and its draft on disk: if something else changed either since editing started, it asks before putting the draft over that change. `AGENTHUB_TEMPLATE_HELPER_COMMAND` replaces the command, for UI tests with a scripted helper.
 
-**A template a run follows** can be changed too, as a draft: the helper is told which steps the run has reached and to keep them as they are. Saved, the change reaches the run only on **⤵ Apply to this run**, which refuses changes to reached steps (see "Changing a template while it is run" above).
+**A template a run follows** can be changed too, as a draft: the helper is told which steps the run has reached and to keep them as they are. Saved, the change reaches the run as any save does (taken by a run not started, asked about for one that has started), never for reached steps (see "Changing a template while it is run" above).
 
 ## Where they live
 
