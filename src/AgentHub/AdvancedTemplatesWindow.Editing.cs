@@ -38,6 +38,30 @@ public partial class AdvancedTemplatesWindow
     private TextBox? _editorFocus;
     private bool _closeAfterWrite;
 
+    /// <summary>
+    /// The template file and its draft as they were on disk when editing started, or after this window last wrote the
+    /// draft: Save asks before putting the draft over a file something else changed meanwhile (owner, 2026-12-11: "I just
+    /// pressed save and it undid everything that the agent had made").
+    /// </summary>
+    private (string Template, string Draft)? _diskStamp;
+
+    private (string Template, string Draft) DiskStamp(string id) =>
+        (Services.Instructions.InstructionFiles.CurrentHash(_store.PathFor(id)), Services.Instructions.InstructionFiles.CurrentHash(_store.DraftPathFor(id)));
+
+    /// <summary>Which of <paramref name="id"/>'s files changed on disk since <see cref="_diskStamp"/>, as words; null when neither did.</summary>
+    private string? ChangedOnDisk(string id)
+    {
+        if (_diskStamp is not { } then) return null;
+        var now = DiskStamp(id);
+        return (now.Template != then.Template, now.Draft != then.Draft) switch
+        {
+            (true, true) => $"{System.IO.Path.GetFileName(_store.PathFor(id))} and its draft",
+            (true, false) => System.IO.Path.GetFileName(_store.PathFor(id)),
+            (false, true) => System.IO.Path.GetFileName(_store.DraftPathFor(id)),
+            _ => null,
+        };
+    }
+
     // ---- Starting and stopping ----
 
     private void Edit_Click(object sender, RoutedEventArgs e) => StartEditing();
@@ -62,6 +86,7 @@ public partial class AdvancedTemplatesWindow
         _selectedStep = null;
         _draftDirty = false;
         _draftSavedAt = null;
+        _diskStamp = DiskStamp(file.Id);
         Show(file);
         StatusText.Text = "Editing. Every change is kept in the draft; the template changes when you save.";
     }
@@ -85,6 +110,17 @@ public partial class AdvancedTemplatesWindow
         if (draft.Validate().Count > 0)
         {
             StatusText.Text = "Not saved: the draft has problems (listed above).";
+            return;
+        }
+        // Something else wrote the template or its draft while it was open here (the Template helper, another program):
+        // saving would put this draft over that change, so the owner decides.
+        if (ChangedOnDisk(id) is { } changed &&
+            MessageBox.Show(this, $"{changed} changed on disk since you started editing: the Template helper or another program wrote it.\n\n" +
+                "Saving puts the draft open here over it, and that change is lost.\n\nSave anyway? Cancel keeps your draft open, not saved; " +
+                "🗑 Discard then shows the template as it is on disk.",
+                "Changed on disk", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        {
+            StatusText.Text = $"Not saved: {changed} changed on disk since you started editing.";
             return;
         }
         // Editing stops first, so no keystroke can write the draft again behind the save.
@@ -196,6 +232,8 @@ public partial class AdvancedTemplatesWindow
         {
             await _store.SaveDraftAsync(id, draft);
             _draftSavedAt = DateTime.Now;
+            // This window's own write: the draft on disk is ours again, the template file as it was.
+            if (_diskStamp is { } stamp) _diskStamp = stamp with { Draft = Services.Instructions.InstructionFiles.CurrentHash(_store.DraftPathFor(id)) };
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
