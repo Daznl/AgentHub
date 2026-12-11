@@ -110,6 +110,20 @@ public partial class AppHelperPane : UserControl
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 
+    /// <summary>Opens the helper's own instructions to edit; set, the header shows ✎ Instructions. Null hides it.</summary>
+    public Action? EditInstructions
+    {
+        get => _editInstructions;
+        set
+        {
+            _editInstructions = value;
+            InstructionsBtn.Visibility = value is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+    private Action? _editInstructions;
+
+    private void Instructions_Click(object sender, RoutedEventArgs e) => _editInstructions?.Invoke();
+
     private void NewChat_Click(object sender, RoutedEventArgs e)
     {
         _running?.Cancel();

@@ -39,18 +39,64 @@ public sealed record TemplateHelperContext(
 /// <summary>
 /// The template helper: the crab of the Advanced templates window (stage 6). Given a written plan it builds an advanced
 /// template; given a request ("add a review step after each build") it changes the one on screen. It runs Claude Code in
-/// print mode on the owner's own login with read-only tools (Read, Grep, Glob) on the project, so it can read the plan
-/// and the code but change nothing; AgentHub writes what it returns as a draft only
-/// (<see cref="AdvancedTemplateStore.SaveDraftAsync"/>), after <see cref="Prepare"/> has made its ids safe. The owner
-/// looks at the draft in the editor and saves or discards it, so stage 5's editor is how the helper's work is checked.
+/// print mode on the owner's own login as a standard session in the project folder (owner, 2026-12-11: "make sure that it
+/// can do what a standard claude code session can do and has its own claude.md"): every tool, the owner's settings,
+/// permission rules, hooks and MCP servers, the project's CLAUDE.md, file edits accepted; so it can update the plan or any
+/// other file. Its own instructions are <see cref="InstructionsFile"/>, the owner's to edit. Templates are the exception:
+/// it returns them, and AgentHub writes them as a draft only (<see cref="AdvancedTemplateStore.SaveDraftAsync"/>), after
+/// <see cref="Prepare"/> has made its ids safe. The owner looks at the draft in the editor and saves or discards it.
 /// </summary>
 public static class TemplateHelper
 {
     public const int MaxRequestLength = 8000;
     public const int MaxSuggestions = 3;
 
-    /// <summary>Where the CLI runs: a folder of its own, so no repository's CLAUDE.md or settings are picked up and its prompt file has a home.</summary>
+    /// <summary>The helper's own folder: its instructions file and the prompt file of each request. The CLI runs in the project.</summary>
     public const string WorkingDirectory = @"C:\data\agenthub\template-helper";
+
+    /// <summary>The helper's own CLAUDE.md: written with <see cref="DefaultInstructions"/> on first use, then the owner's to edit; added to every request's prompt.</summary>
+    public static string InstructionsFile => Path.Combine(WorkingDirectory, "CLAUDE.md");
+
+    /// <summary>What <see cref="InstructionsFile"/> starts as: how to build a template from a plan, which the owner may change.</summary>
+    public const string DefaultInstructions = """
+        # Template helper: my instructions
+
+        This file is the Template helper's own CLAUDE.md. AgentHub adds it to the helper's prompt on every request, after
+        its fixed rules (the reply format, step kinds and ids, which stay in AgentHub). Change it as you like; the helper
+        can change it too when you ask. Your user-wide CLAUDE.md and the project's own load as in any Claude Code session.
+
+        ## Building from a plan
+
+        Read the plan file yourself. One stage per stage (or milestone, or phase) of the plan, in its order, titled
+        as the plan titles it. Unless the owner or the plan says otherwise, each stage is:
+        create-branch (`feature/<short-name>`), instruct "read the context" (the plan, the handoff notes, the code the
+        stage touches; change nothing yet), instruct "build" (that stage only, with tests), wait-for-worker with
+        escalate, handoff, commit; then close-session, and the next stage starts with new-session. After the last
+        stage: open-pull-request into the trunk (or what the owner's workflow says). Follow the owner's own workflow
+        where the plan or the project's instructions state one (for example a pull request per stage, or merging each
+        stage into main).
+        """;
+
+    /// <summary>The helper's instructions, written with <see cref="DefaultInstructions"/> first when the file is missing.</summary>
+    public static async Task<string> ReadInstructionsAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureInstructionsFile();
+        try { return await File.ReadAllTextAsync(InstructionsFile, cancellationToken); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    /// <summary>Writes <see cref="InstructionsFile"/> with <see cref="DefaultInstructions"/> when it is missing; never over the owner's.</summary>
+    public static void EnsureInstructionsFile()
+    {
+        Directory.CreateDirectory(WorkingDirectory);
+        if (!File.Exists(InstructionsFile)) File.WriteAllText(InstructionsFile, DefaultInstructions.ReplaceLineEndings("\r\n"));
+    }
+
+    /// <summary>The prompt file's text: the fixed rules, then the helper's own instructions (when not blank).</summary>
+    public static string PromptWith(string instructions) =>
+        string.IsNullOrWhiteSpace(instructions)
+            ? SystemPrompt
+            : SystemPrompt + $"\n\n# Your own instructions ({InstructionsFile}; the owner edits them, and you may when asked)\n\n" + instructions.Trim() + "\n";
 
     /// <summary>A plan of many stages, read from the project, can take a few minutes.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -87,13 +133,19 @@ public static class TemplateHelper
             You are the pixel-art crab in AgentHub's Advanced templates window. The owner clicked you to open this pane
             beside a project's advanced templates. An advanced template is the sequence an orchestrator follows on a
             terminal pane, step by step: stages, and in each its steps, carried out by a coding agent (the "worker") that
-            the orchestrator instructs and watches. Your job is to build these templates and change them, and to answer
-            questions about them. Nothing else.
+            the orchestrator instructs and watches. Your job is to build these templates and change them, to answer
+            questions about them, and to do the project work that goes with them.
 
-            You may read the project with Read, Grep and Glob (its folder is in the message), for example the written plan
-            the owner names, its handoff notes and the code a stage touches. You cannot change any file. AgentHub takes the
-            template you reply with, writes it as a draft beside the template, and opens it in the editor, where the owner
-            looks it over and saves or discards it. So never say a template is saved: say the draft is open to check and save.
+            You are a full Claude Code session running in the project folder (it is in the message), with its CLAUDE.md
+            and the owner's settings and permission rules. Read what you need: the written plan, its handoff notes, the
+            code a stage touches. When the owner asks, change files yourself: update the plan, fix a document, edit your
+            own instructions file. File edits are accepted; other actions follow the owner's permission rules, and one that
+            is refused you report in `answer`. Say in `answer` which files you changed.
+
+            One exception: never write a template file yourself (anything under `orchestration/`). Reply with the template
+            instead: AgentHub makes its step ids safe, writes it as a draft beside the template and opens it in the editor,
+            where the owner looks it over and saves or discards it. So never say a template is saved: say the draft is open
+            to check and save.
 
             ## What to reply
 
@@ -138,17 +190,10 @@ public static class TemplateHelper
 
             ## Building from a plan
 
-            Read the plan file yourself. One stage per stage (or milestone, or phase) of the plan, in its order, titled
-            as the plan titles it. Unless the owner or the plan says otherwise, each stage is:
-            create-branch (`feature/<short-name>`), instruct "read the context" (the plan, the handoff notes, the code the
-            stage touches; change nothing yet), instruct "build" (that stage only, with tests), wait-for-worker with
-            escalate, handoff, commit; then close-session, and the next stage starts with new-session. After the last
-            stage: open-pull-request into the trunk (or what the owner's workflow says). Follow the owner's own workflow
-            where the plan or the project's instructions state one (for example a pull request per stage, or merging each
-            stage into main). Plan files AgentHub found are listed in <plan_files>.
+            Read the plan file yourself, and build as your own instructions below say. Plan files AgentHub found are listed
+            in <plan_files>.
 
-            Questions that are not about advanced templates or this window: say in one sentence that you only help with
-            advanced templates, and that a Claude Code session in a terminal pane can help with that instead.
+            Other requests about the project: help as any Claude Code session would, with `action` "none".
             """;
     });
 
@@ -173,14 +218,17 @@ public static class TemplateHelper
             "\"action\":{\"type\":\"string\",\"enum\":[\"none\",\"create\",\"change\"]},\"template\":{\"anyOf\":[{\"type\":\"null\"}," + template + "]}");
     });
 
-    /// <summary>Print mode with read-only tools on the project, no settings, MCP servers or saved session, the prompt from a file.</summary>
-    public static IReadOnlyList<string> Arguments(string projectFolder, string systemPromptFile) =>
+    /// <summary>
+    /// Print mode as a standard session (run in the project folder): every tool, the owner's settings and MCP servers,
+    /// file edits accepted, other tools by the owner's permission rules. Its own folder is added so it can edit its
+    /// instructions file. No saved session: the conversation goes in each request. The prompt comes from a file.
+    /// </summary>
+    public static IReadOnlyList<string> Arguments(string systemPromptFile) =>
     [
         "-p", "--output-format", "json", "--json-schema", ReplySchema,
-        "--tools", "Read,Grep,Glob", "--allowedTools", "Read", "Grep", "Glob",
-        "--permission-mode", "dontAsk",
-        "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
-        "--add-dir", projectFolder,
+        "--permission-mode", "acceptEdits",
+        "--no-session-persistence",
+        "--add-dir", WorkingDirectory,
         "--append-system-prompt-file", systemPromptFile
     ];
 
@@ -285,16 +333,16 @@ public static class TemplateHelper
     public static async Task<TemplateHelperReply> RunAsync(ProcessRunner runner, string command, TemplateHelperContext context,
         IReadOnlyList<HelpTurn> history, string request, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(WorkingDirectory);
+        var instructions = await ReadInstructionsAsync(cancellationToken);
         // A file per request: two windows may ask at once.
         var promptFile = Path.Combine(WorkingDirectory, $"system-prompt-{Environment.ProcessId}-{Guid.NewGuid():n}.md");
-        await File.WriteAllTextAsync(promptFile, SystemPrompt, cancellationToken);
+        await File.WriteAllTextAsync(promptFile, PromptWith(instructions), cancellationToken);
         try
         {
             (int ExitCode, string StdOut, string StdErr) run;
             try
             {
-                run = await runner.RunAsync(command, Arguments(context.ProjectFolder, promptFile), WorkingDirectory, cancellationToken, Timeout,
+                run = await runner.RunAsync(command, Arguments(promptFile), context.ProjectFolder, cancellationToken, Timeout,
                     standardInput: BuildRequest(context, history, request), removeEnvironment: ClaudeJsonSession.StrippedEnvironment);
             }
             catch (Win32Exception)

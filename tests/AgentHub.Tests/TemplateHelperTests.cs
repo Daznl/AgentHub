@@ -55,14 +55,32 @@ public class TemplateHelperTests : IDisposable
     }
 
     [Fact]
-    public void It_may_read_the_project_and_nothing_more()
+    public void It_runs_as_a_standard_session_that_may_edit_files_and_its_own_instructions()
     {
-        var args = TemplateHelper.Arguments(_root, @"C:\x\prompt.md");
-        Assert.Equal(_root, args[args.ToList().IndexOf("--add-dir") + 1]);
-        Assert.Equal("Read,Grep,Glob", args[args.ToList().IndexOf("--tools") + 1]);
-        Assert.DoesNotContain(args, a => a.Contains("Write") || a.Contains("Edit") || a.Contains("Bash"));
+        var args = TemplateHelper.Arguments(@"C:\x\prompt.md").ToList();
+        // Every tool, the owner's settings and MCP servers: nothing narrows them.
+        Assert.DoesNotContain("--tools", args);
+        Assert.DoesNotContain("--allowedTools", args);
+        Assert.DoesNotContain("--setting-sources", args);
+        Assert.DoesNotContain("--strict-mcp-config", args);
+        Assert.Equal("acceptEdits", args[args.IndexOf("--permission-mode") + 1]);
+        Assert.Equal(TemplateHelper.WorkingDirectory, args[args.IndexOf("--add-dir") + 1]);
+        Assert.Equal(@"C:\x\prompt.md", args[args.IndexOf("--append-system-prompt-file") + 1]);
         Assert.Contains("--no-session-persistence", args);
-        Assert.Equal("", args[args.ToList().IndexOf("--setting-sources") + 1]);
+    }
+
+    [Fact]
+    public void Its_own_instructions_follow_the_fixed_rules_and_hold_the_plan_defaults_to_start()
+    {
+        Assert.Equal("CLAUDE.md", Path.GetFileName(TemplateHelper.InstructionsFile));
+        Assert.Contains("create-branch", TemplateHelper.DefaultInstructions);
+        var prompt = TemplateHelper.PromptWith("Always add a review step.");
+        Assert.StartsWith(TemplateHelper.SystemPrompt, prompt);
+        Assert.EndsWith("Always add a review step.\n", prompt);
+        Assert.Contains(TemplateHelper.InstructionsFile, prompt);
+        Assert.Equal(TemplateHelper.SystemPrompt, TemplateHelper.PromptWith("  \r\n"));
+        // Templates still go through the draft, never written by the helper.
+        Assert.Contains("never write a template file yourself", TemplateHelper.SystemPrompt);
     }
 
     [Fact]
@@ -314,6 +332,7 @@ public class TemplateHelperTests : IDisposable
         Assert.Equal("Plan build", reply.Template!.Name);
         Assert.Contains("Build one from docs/PLAN.md", await File.ReadAllTextAsync(Path.Combine(_root, "request.txt")));
         Assert.Empty(Directory.GetFiles(TemplateHelper.WorkingDirectory, $"system-prompt-{Environment.ProcessId}-*")); // its prompt file is gone
+        Assert.True(File.Exists(TemplateHelper.InstructionsFile)); // written on first use, kept for the owner to edit
     }
 
     /// <summary>The real helper reads a plan from the project and builds a sound template from it, then changes it on request.</summary>
@@ -360,6 +379,23 @@ public class TemplateHelperTests : IDisposable
         Assert.Equal(3, c.AllSteps.Count(s => s.Kind == StepKind.AskOwner) - t.AllSteps.Count(s => s.Kind == StepKind.AskOwner));
         Assert.True(ids.IsSubsetOf(c.AllSteps.Select(s => s.Id)), "every step it kept keeps its id");
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "agenthub-live-template.json"), c.Serialize());
+    }
+
+    /// <summary>The real helper, as a standard session, changes a project file when asked (owner, 2026-12-11).</summary>
+    [LiveFact("claude", optIn: "AGENTHUB_LIVE_REVIEW")]
+    public async Task Live_it_updates_the_plan_when_asked()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "docs"));
+        var plan = Path.Combine(_root, "docs", "PLAN.md");
+        await File.WriteAllTextAsync(plan, "# Recipe box: plan\n\n## Stage 1: storage\nA SQLite file of recipes.\n");
+        var context = new TemplateHelperContext(_root, [], null, null, TemplateHelper.FindPlans(_root), new HashSet<string>());
+        var reply = await TemplateHelper.RunAsync(new ProcessRunner(), "claude", context, [],
+            "Add a section \"## Stage 2: search\" with the line \"Find recipes by word.\" to the end of docs/PLAN.md. Don't build a template.", CancellationToken.None);
+
+        Assert.Equal(TemplateHelperAction.None, reply.Action);
+        var text = await File.ReadAllTextAsync(plan);
+        Assert.Contains("## Stage 2: search", text);
+        Assert.Contains("Stage 1: storage", text);
     }
 
     [Fact]

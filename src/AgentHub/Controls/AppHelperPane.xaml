@@ -54,6 +54,8 @@
             <Border Grid.Row="0" Background="#0E1622" BorderBrush="#1E2C40" BorderThickness="0,0,0,1" Padding="10,8,8,8">
                 <DockPanel LastChildFill="True">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="InstructionsBtn" Style="{StaticResource HeaderButton}" Click="Instructions_Click" Content="✎ Instructions" Visibility="Collapsed"
+                                ToolTip="Open the helper's own CLAUDE.md, its instructions, to edit" />
                         <Button x:Name="NewChatBtn" Style="{StaticResource HeaderButton}" Click="NewChat_Click" Content="New chat" IsEnabled="False"
                                 ToolTip="Forget this conversation and start again" />
                         <Button Style="{StaticResource HeaderButton}" Click="Close_Click" Content="✕" ToolTip="Close the helper" AutomationProperties.Name="Close helper" />
