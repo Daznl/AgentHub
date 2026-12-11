@@ -36,13 +36,28 @@ public partial class AdvancedTemplatesWindow
         Helper.Actions = BuildHelperActions();
         Helper.Answerer = AnswerAsync;
         Helper.WorkingText = "Working on it…";
-        Helper.AskToolTip = "Ask the Template helper (Enter). Uses your Claude login through Claude Code. It can read this project but changes nothing in it: a template it builds or changes goes to a draft that opens in the editor for you to save.";
+        Helper.AskToolTip = "Ask the Template helper (Enter). A Claude Code session on your login in this project, with your settings and permission rules: it can change files such as the plan. A template it builds or changes goes to a draft that opens in the editor for you to save.";
+        Helper.EditInstructions = OpenHelperInstructions;
         Crab.Poked += () => SetHelperOpen(!Crab.IsActive);
         Helper.CloseRequested += () => SetHelperOpen(false);
         Helper.BusyChanged += busy => Crab.IsBusy = busy;
         Loaded += (_, _) => UpdatePlans();
         Closed += (_, _) => Helper.Stop();
         Activated += (_, _) => UpdatePlans();
+    }
+
+    /// <summary>✎ Instructions: the helper's own CLAUDE.md in Notepad, written with its defaults first when missing. Read again at each request.</summary>
+    private void OpenHelperInstructions()
+    {
+        try
+        {
+            TemplateHelper.EnsureInstructionsFile();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{TemplateHelper.InstructionsFile}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Helper.Say($"Could not open {TemplateHelper.InstructionsFile}: {ex.Message}");
+        }
     }
 
     private void SetHelperOpen(bool open)

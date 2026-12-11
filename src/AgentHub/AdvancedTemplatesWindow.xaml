@@ -43,7 +43,7 @@
                                     AutomationProperties.AutomationId="TemplateHelper"
                                     Title="Template helper" Subtitle="Builds templates from your plan, and changes them"
                                     Placeholder="Build a template from a plan, or say what to change…"
-                                    Intro="I build advanced templates from your written plan, and change the one on screen when you ask: add a review after each build, a pull request per stage, an extra stage. I can read the project but change nothing in it: what I make goes to a draft that opens in the editor, for you to check and save." />
+                                    Intro="I build advanced templates from your written plan, and change the one on screen when you ask: add a review after each build, a pull request per stage, an extra stage. I work like a Claude Code session in this project, so I can update the plan or other files too. A template I make goes to a draft that opens in the editor, for you to check and save. ✎ Instructions opens my own CLAUDE.md." />
 
             <!-- The project's templates -->
             <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
