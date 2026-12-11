@@ -350,6 +350,13 @@ public partial class MainWindow : Window
             };
             all.Click += (_, _) => OpenRuns_Click(all, new RoutedEventArgs());
             menu.Items.Add(all);
+            var deleteAll = new MenuItem
+            {
+                Header = $"🗑 Delete all paused runs here ({paused.Count})…",
+                ToolTip = "Forget every paused run of this project, after asking once. Runs followed on a pane and finished runs stay; the project, its templates and its sessions are not touched.",
+            };
+            deleteAll.Click += (_, _) => DeleteSavedRuns(paused);
+            menu.Items.Add(deleteAll);
         }
         var advanced = new MenuItem
         {
@@ -418,6 +425,23 @@ public partial class MainWindow : Window
             StatusText.Text = $"Runs: deleted the run of {record.TemplateName}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = "Runs: could not delete the run: " + ex.Message; }
+        _runsWindow?.Refresh();
+    }
+
+    /// <summary>🗑 Delete all paused runs here: one question, then every one of them that no pane has picked up since the menu opened.</summary>
+    private void DeleteSavedRuns(IReadOnlyList<RunRecord> records)
+    {
+        var text = $"Delete all {records.Count} paused runs of this project?\n\n" + string.Join("\n", records.Select(r => $"• {r.TemplateName} ({r.Progress})")) +
+                   "\n\nOnly the runs' records go: the project, its templates and its sessions are not touched. This cannot be undone.";
+        if (MessageBox.Show(this, text, "Delete paused runs", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        var live = _paneRuns.Values.Select(r => r.Recorder.Record.Id).ToHashSet();
+        var deleted = 0;
+        foreach (var record in records.Where(r => !live.Contains(r.Id)))
+        {
+            try { _runStore.Delete(record.Id); deleted++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = "Runs: could not delete " + record.TemplateName + ": " + ex.Message; }
+        }
+        if (deleted == records.Count) StatusText.Text = $"Runs: deleted {deleted} paused runs.";
         _runsWindow?.Refresh();
     }
 
