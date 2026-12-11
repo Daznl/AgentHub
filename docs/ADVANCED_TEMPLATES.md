@@ -26,7 +26,7 @@ A run is written to `C:\data\agenthub\runs\<started>-<template>\run.json` (`AGEN
 **⏯ Runs** in the header lists them in three groups:
 
 - **Followed on a pane now**: state, pane and place, with **🗺 Open tree**.
-- **Paused**: place, why it stopped, done steps as a bar, with **▶ Resume…** and **🗑 Delete**.
+- **Paused**: place, why it stopped, done steps as a bar, with **▶ Resume…** and **🗑 Delete**. The PAUSED heading has **🗑 Delete all paused (N)…**: one question listing every paused run (all projects), then all go; any a pane picked up meanwhile stays.
 - **Finished**: kept until deleted.
 
 **▶ Resume…** offers the running sessions of the run's project that have no orchestrator; pick one and the run carries on there at once. A run is never put on a session by itself. With no such session, it says to start one in the project first. The paused runs of a pane's project are also in its **🧭 Orchestrate** menu (**▶ Resume run: …**, the five latest). Each opens to **▶ Resume on this session** or **🗑 Delete run…** (asks first, as ⏯ Runs does), and **⏯ All runs…** under them opens ⏯ Runs, saying how many more are paused there; **🗑 Delete all paused runs here (N)…** lists them and, after one question, deletes them all (runs followed on a pane and finished runs stay).

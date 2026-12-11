@@ -75,15 +75,29 @@ public partial class RunsWindow : Window
 
         RowsPanel.Children.Clear();
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        void Section(string title, IEnumerable<Row> of)
+        void Section(string title, IEnumerable<Row> of, Action<IReadOnlyList<RunRecord>>? bulk = null)
         {
             var list = of.ToList();
             if (list.Count == 0) return;
-            RowsPanel.Children.Add(new TextBlock { Text = $"{title} · {list.Count}", Foreground = Faint, FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(2, RowsPanel.Children.Count == 0 ? 0 : 14, 0, 6) });
+            var header = new DockPanel { LastChildFill = true, Margin = new Thickness(2, RowsPanel.Children.Count == 0 ? 0 : 14, 0, 6) };
+            if (bulk is not null)
+            {
+                var all = new Button
+                {
+                    Content = $"🗑 Delete all paused ({list.Count})…", ToolTip = "Forget every paused run listed here, after asking once. Projects, templates and sessions are not touched.",
+                    Background = ButtonFill, Foreground = ButtonText, Padding = new Thickness(10, 3, 10, 3), FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+                };
+                var records = list.Select(r => r.Record).ToList();
+                all.Click += (_, _) => bulk(records);
+                DockPanel.SetDock(all, Dock.Right);
+                header.Children.Add(all);
+            }
+            header.Children.Add(new TextBlock { Text = $"{title} · {list.Count}", Foreground = Faint, FontSize = 10, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+            RowsPanel.Children.Add(header);
             foreach (var row in list) RowsPanel.Children.Add(Card(row));
         }
         Section("FOLLOWED ON A PANE NOW", rows.Where(r => r.LivePane is not null));
-        Section("PAUSED", rows.Where(r => r.LivePane is null && !r.Record.IsFinished));
+        Section("PAUSED", rows.Where(r => r.LivePane is null && !r.Record.IsFinished), AskDeleteAll);
         Section("FINISHED", rows.Where(r => r.LivePane is null && r.Record.IsFinished));
     }
 
@@ -226,6 +240,24 @@ public partial class RunsWindow : Window
     {
         var text = $"Delete the run of \"{record.TemplateName}\" ({record.Progress})?\n\nOnly the run's record goes: the project, its template and its sessions are not touched. This cannot be undone.";
         return MessageBox.Show(owner, text, "Delete run", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+    }
+
+    /// <summary>🗑 Delete all paused: one question naming every run, then each record goes.</summary>
+    private void AskDeleteAll(IReadOnlyList<RunRecord> records)
+    {
+        var text = $"Delete all {records.Count} paused runs?\n\n" + string.Join("\n", records.Select(r => $"• {r.TemplateName} · {Path.GetFileName(r.Project)} ({r.Progress})")) +
+                   "\n\nOnly the runs' records go: projects, templates and sessions are not touched. This cannot be undone.";
+        if (MessageBox.Show(this, text, "Delete paused runs", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        // A pane may have picked one up while the question was open: those stay.
+        var live = Rows().Where(r => r.LivePane is not null).Select(r => r.Record.Id).ToHashSet();
+        var failed = 0;
+        foreach (var record in records.Where(r => !live.Contains(r.Id)))
+        {
+            try { Delete(record); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed++; StatusText.Text = "Could not delete " + record.TemplateName + ": " + ex.Message; }
+        }
+        if (failed == 0) StatusText.Text = $"Deleted {records.Count} paused runs.";
+        Refresh();
     }
 
     private void AskDelete(RunRecord record)
