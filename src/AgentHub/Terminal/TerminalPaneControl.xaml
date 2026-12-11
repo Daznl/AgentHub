@@ -101,14 +101,21 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <!-- The context limit at which the session hands off, changeable while the orchestrator runs. -->
                 <StackPanel x:Name="OrchestratorThresholdRow" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
-                            ToolTip="Hand off to a fresh session when the context window reaches this share (40–95 %). Applies at once: set it below what the session uses now and it hands off straight away. Enter or Tab applies.">
+                            ToolTip="Hand off to a fresh session when the context window reaches this share (40–95 %). − and + (or the mouse wheel over the number) step 5 % and apply a moment after the last click; or type a number and press Enter. Set it below what the session uses now and it hands off straight away.">
                     <TextBlock x:Name="OrchestratorContextUsed" Foreground="#9A8FC7" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <TextBlock Text="Handoff at" Foreground="#C4B5FD" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Button Content="−" Click="OrchestratorThresholdDown_Click" Width="20" Padding="0" FontSize="12" FontWeight="Bold"
+                            Background="#221A3D" Foreground="#C4B5FD" BorderBrush="#4C3A8C" Margin="0,0,2,0"
+                            AutomationProperties.Name="Lower the handoff limit by 5 per cent" />
                     <TextBox x:Name="OrchestratorThresholdBox" Width="34" FontSize="11" Padding="4,1" TextAlignment="Right" VerticalContentAlignment="Center"
                              Background="#0F0C1F" Foreground="#E2E8F0" BorderBrush="#4C3A8C" CaretBrush="#C4B5FD"
                              PreviewKeyDown="OrchestratorThreshold_PreviewKeyDown" LostKeyboardFocus="OrchestratorThreshold_LostFocus"
+                             PreviewMouseWheel="OrchestratorThreshold_MouseWheel"
                              AutomationProperties.Name="Handoff limit, per cent of the context window" />
-                    <TextBlock Text="%" Foreground="#C4B5FD" FontSize="10" VerticalAlignment="Center" Margin="2,0,0,0" />
+                    <TextBlock Text="%" Foreground="#C4B5FD" FontSize="10" VerticalAlignment="Center" Margin="2,0,2,0" />
+                    <Button Content="+" Click="OrchestratorThresholdUp_Click" Width="20" Padding="0" FontSize="12" FontWeight="Bold"
+                            Background="#221A3D" Foreground="#C4B5FD" BorderBrush="#4C3A8C"
+                            AutomationProperties.Name="Raise the handoff limit by 5 per cent" />
                 </StackPanel>
                 <Button x:Name="OrchestratorTreeBtn" Click="OrchestratorTree_Click" Content="◨ Tree" Visibility="Collapsed"
                         ToolTip="Show or hide the run tree beside this session: every stage and step, the one the run is at in blue, done ones green. Click a step for its details."

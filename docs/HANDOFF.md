@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11: handoff limit − / + in the orchestrator box
+
+Owner: could see the **Handoff at** limit in a running orchestrator's box but not change it, and found no limit in the 🗺 Advanced Templates builder (it has none; only 📚 Templates does). Owner chose: no template field, make the box editable. The code already took typing, so the cause is not pinned (suspected: the WebView2 terminal keeps keyboard focus). Added **−** / **+** buttons and the mouse wheel over the number (`TerminalPaneControl.StepOrchestratorThreshold`): 5 % steps to the next multiple of 5, 40–95, applied 900 ms after the last click so several clicks are one change. Typing still works. Not checked on screen (tests/ui opens windows on the owner's desktop); if typing still fails, look at WebView2 focus. 539 tests passed, 11 skipped, 0 warnings.
+
 ## Side piece, 2026-12-08: Projects details panel starts closed
 
 Owner restarted AgentHub and still saw the panel: #68 and #70 had been merged but never deployed (install was `48e1923`), and #70 only hid it on Enter. Owner asked: start hidden; creating or clicking a task opens it; closable any time. `_detailsHidden` now starts true; ✕ on the card (`CloseDetails_Click`) and Esc on the tree (`RootList_KeyDown`, after the linking Esc) call `HideDetails`. Not remembered between openings. Deploy note: `dotnet` on PATH is `C:\Program Files\dotnet` (no SDK); put `C:\Tools\dotnet` first before `scripts\Deploy-Taskbar.cmd`.
