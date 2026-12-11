@@ -236,8 +236,8 @@ public partial class TerminalPaneControl : UserControl, IDisposable
         ShowConversation(view.Conversation);
         ShowOrchestratorContext(view.OrchestratorContext);
         OrchestratorContextUsed.Text = view.ContextUsed is { } used ? "context " + used + " ·" : "";
-        // Not while the owner is typing a new value into it.
-        if (!OrchestratorThresholdBox.IsKeyboardFocused) OrchestratorThresholdBox.Text = $"{view.HandoffThreshold * 100:0}";
+        // Not while the owner is typing a new value into it, or stepping it with − / +.
+        if (!OrchestratorThresholdBox.IsKeyboardFocused && _thresholdStepTimer?.IsEnabled != true) OrchestratorThresholdBox.Text = $"{view.HandoffThreshold * 100:0}";
         OrchestratorBox.Visibility = Visibility.Visible;
         RefreshOrchestrateButton();
         // Just attached: the owner's next keystrokes are meant for the orchestrator.
@@ -251,6 +251,43 @@ public partial class TerminalPaneControl : UserControl, IDisposable
     }
 
     private void OrchestratorThreshold_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => ApplyOrchestratorThreshold();
+
+    private void OrchestratorThresholdDown_Click(object sender, RoutedEventArgs e) => StepOrchestratorThreshold(-ThresholdStep);
+    private void OrchestratorThresholdUp_Click(object sender, RoutedEventArgs e) => StepOrchestratorThreshold(ThresholdStep);
+
+    private void OrchestratorThreshold_MouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        StepOrchestratorThreshold(e.Delta > 0 ? ThresholdStep : -ThresholdStep);
+    }
+
+    /// <summary>Per cent the − / + buttons and the mouse wheel move the handoff limit.</summary>
+    private const int ThresholdStep = 5;
+
+    /// <summary>Waits for the last − / + click before applying, so a few clicks make one change (one note, one check against the session).</summary>
+    private System.Windows.Threading.DispatcherTimer? _thresholdStepTimer;
+
+    /// <summary>
+    /// Moves the shown limit by <paramref name="step"/> per cent to the next multiple of it, within 40–95, and applies it a moment
+    /// after the last step. Needs no keyboard focus, which the terminal beside it can hold on to.
+    /// </summary>
+    private void StepOrchestratorThreshold(int step)
+    {
+        if (OrchestratorView is null) return;
+        var shown = double.TryParse(OrchestratorThresholdBox.Text.Trim().TrimEnd('%').Trim(), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : OrchestratorView.HandoffThreshold * 100;
+        var min = (int)Math.Round(PaneOrchestrator.MinContextThreshold * 100);
+        var max = (int)Math.Round(PaneOrchestrator.MaxContextThreshold * 100);
+        var next = step > 0 ? Math.Floor(shown / step) * step + step : Math.Ceiling(shown / -step) * -step + step;
+        OrchestratorThresholdBox.Text = $"{Math.Clamp(next, min, max):0}";
+        if (_thresholdStepTimer is null)
+        {
+            _thresholdStepTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+            _thresholdStepTimer.Tick += (_, _) => { _thresholdStepTimer.Stop(); ApplyOrchestratorThreshold(); };
+        }
+        _thresholdStepTimer.Stop();
+        _thresholdStepTimer.Start();
+    }
 
     /// <summary>Reads the field as a per cent (or a fraction), clamps it to the orchestrator's range and raises it; anything else restores the shown value.</summary>
     private void ApplyOrchestratorThreshold()
