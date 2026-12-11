@@ -266,7 +266,7 @@ public sealed partial class PaneOrchestrator
             _restarting = true;
             _handoffRequested = false;
             Changed?.Invoke();
-            AddExchange(ExchangeKind.Note, $"Starting session #{_session + 1}: {launch.CommandLine} in {launch.WorkingDirectory}.");
+            AddExchange(ExchangeKind.Note, $"Starting session #{_session + 1}: {OrchestratorMessages.FreshSessionCommand(launch.CommandLine)} in {launch.WorkingDirectory}.");
             return await RestartWorkerAsync(launch);
         }
         catch (OperationCanceledException) { return null; }
