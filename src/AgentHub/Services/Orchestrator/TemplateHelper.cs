@@ -218,15 +218,22 @@ public static class TemplateHelper
             "\"action\":{\"type\":\"string\",\"enum\":[\"none\",\"create\",\"change\"]},\"template\":{\"anyOf\":[{\"type\":\"null\"}," + template + "]}");
     });
 
+    /// <summary>The deny rule for the project's template folder (relative to the project, where the CLI runs); Edit rules cover every file-writing tool.</summary>
+    public const string TemplateFilesRule = "Edit(" + AdvancedTemplateStore.FolderName + "/**)";
+
     /// <summary>
     /// Print mode as a standard session (run in the project folder): every tool, the owner's settings and MCP servers,
     /// file edits accepted, other tools by the owner's permission rules. Its own folder is added so it can edit its
     /// instructions file. No saved session: the conversation goes in each request. The prompt comes from a file.
+    /// Template files are refused to its edit tools (<see cref="TemplateFilesRule"/>): its templates must come back as
+    /// replies, to go to the draft, or the editor's Save puts the owner's draft over them (owner, 2026-12-11: "I just
+    /// pressed save and it undid everything that the agent had made").
     /// </summary>
     public static IReadOnlyList<string> Arguments(string systemPromptFile) =>
     [
         "-p", "--output-format", "json", "--json-schema", ReplySchema,
         "--permission-mode", "acceptEdits",
+        "--disallowedTools", TemplateFilesRule,
         "--no-session-persistence",
         "--add-dir", WorkingDirectory,
         "--append-system-prompt-file", systemPromptFile

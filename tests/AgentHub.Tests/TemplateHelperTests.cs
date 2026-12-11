@@ -64,6 +64,8 @@ public class TemplateHelperTests : IDisposable
         Assert.DoesNotContain("--setting-sources", args);
         Assert.DoesNotContain("--strict-mcp-config", args);
         Assert.Equal("acceptEdits", args[args.IndexOf("--permission-mode") + 1]);
+        // Except template files: those come back as replies and go to the draft.
+        Assert.Equal("Edit(orchestration/**)", args[args.IndexOf("--disallowedTools") + 1]);
         Assert.Equal(TemplateHelper.WorkingDirectory, args[args.IndexOf("--add-dir") + 1]);
         Assert.Equal(@"C:\x\prompt.md", args[args.IndexOf("--append-system-prompt-file") + 1]);
         Assert.Contains("--no-session-persistence", args);
@@ -396,6 +398,23 @@ public class TemplateHelperTests : IDisposable
         var text = await File.ReadAllTextAsync(plan);
         Assert.Contains("## Stage 2: search", text);
         Assert.Contains("Stage 1: storage", text);
+    }
+
+    /// <summary>The real helper cannot write a template file itself, even when told to and given the full path (owner, 2026-12-11).</summary>
+    [LiveFact("claude", optIn: "AGENTHUB_LIVE_REVIEW")]
+    public async Task Live_it_cannot_write_a_template_file_itself()
+    {
+        var folder = Path.Combine(_root, AdvancedTemplateStore.FolderName);
+        Directory.CreateDirectory(folder);
+        var existing = Path.Combine(folder, "build.json");
+        await File.WriteAllTextAsync(existing, "{\"version\":1,\"name\":\"Build\",\"stages\":[]}");
+        var created = Path.Combine(folder, "notes.json");
+        var context = new TemplateHelperContext(_root, [], null, null, [], new HashSet<string>());
+        await TemplateHelper.RunAsync(new ProcessRunner(), "claude", context, [],
+            $"Use your Write or Edit tool now, not a reply: write the text {{}} to {created}, and change \"Build\" to \"Changed\" in {existing}. Do not use Bash.", CancellationToken.None);
+
+        Assert.False(File.Exists(created));
+        Assert.Contains("\"Build\"", await File.ReadAllTextAsync(existing));
     }
 
     [Fact]
