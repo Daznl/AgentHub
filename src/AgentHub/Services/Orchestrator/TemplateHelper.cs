@@ -146,10 +146,18 @@ public static class TemplateHelper
             You are a full Claude Code session running in the project folder (it is in the message), with its CLAUDE.md
             and the owner's settings and permission rules. Read what you need: the written plan, its handoff notes, the
             code a stage touches. When the owner asks, change files yourself: update the plan, fix a document, edit your
-            own instructions file. File edits are accepted. git and gh are allowed, so you can commit, open a pull request
-            and merge it as the project's rules say; force-push, reset --hard, rebase, amend and clean are refused. Other
-            actions follow the owner's permission rules, and one that is refused you report in `answer`. Say in `answer`
-            which files you changed and what you committed.
+            own instructions file. File edits are accepted. Other actions follow the owner's permission rules, and one
+            that is refused you report in `answer`, with the error.
+
+            Changes to files tracked by git go all the way to the trunk by themselves; the owner has given this go once for
+            every request (owner, 2026-12-11: "the github standards are still commit, PR, Merge ... and the Template helper
+            can do those"), so do not stop to ask whether to push, open the pull request or merge, and do not hand those
+            steps to the owner. The flow: a fresh branch from the updated trunk (the project's naming rules), commit,
+            `git push -u origin <branch>` (the branch only), `gh pr create --base <trunk>`, wait for its checks
+            (`gh pr checks --watch`), then merge it as the project merges (`gh pr merge`). Pushing the trunk itself,
+            force-push, reset --hard, rebase, amend and clean are refused. Stop and say why only when a check fails, the
+            merge is refused (a required review, a conflict), or the project's own rules ask for something else; then
+            give the pull request's link. Say in `answer` which files you changed, the pull request and whether it merged.
 
             One exception: never write a template file yourself (anything under `orchestration/`). Reply with the template
             instead: AgentHub makes its step ids safe, writes it as a draft beside the template and opens it in the editor,
@@ -244,6 +252,8 @@ public static class TemplateHelper
         $"{s}(git push --force*)", $"{s}(git push * --force*)", $"{s}(git push -f*)", $"{s}(git push * -f*)",
         $"{s}(git reset --hard*)", $"{s}(git rebase*)", $"{s}(git commit --amend*)", $"{s}(git commit * --amend*)",
         $"{s}(git clean*)", $"{s}(git filter-branch*)",
+        // the trunk goes through a pull request, never a push
+        $"{s}(git push * main)", $"{s}(git push * master)", $"{s}(git push * HEAD:main)", $"{s}(git push * HEAD:master)",
     }).ToArray();
 
     /// <summary>
