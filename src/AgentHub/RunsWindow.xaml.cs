@@ -221,10 +221,16 @@ public partial class RunsWindow : Window
         menu.IsOpen = true;
     }
 
-    private void AskDelete(RunRecord record)
+    /// <summary>Asks before a run is deleted; here and in the 🧭 Orchestrate menu alike.</summary>
+    public static bool ConfirmDelete(Window owner, RunRecord record)
     {
         var text = $"Delete the run of \"{record.TemplateName}\" ({record.Progress})?\n\nOnly the run's record goes: the project, its template and its sessions are not touched. This cannot be undone.";
-        if (MessageBox.Show(this, text, "Delete run", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        return MessageBox.Show(owner, text, "Delete run", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+    }
+
+    private void AskDelete(RunRecord record)
+    {
+        if (!ConfirmDelete(this, record)) return;
         try { Delete(record); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = "Could not delete the run: " + ex.Message; }
         Refresh();

@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-11 (night): delete paused runs from 🧭 Orchestrate
+
+Owner saw 5 paused Emerging Risk runs in the 🧭 Orchestrate menu (6 on disk in `C:\data\agenthub\runs`) and could not remove them; did not know ⏯ Runs had 🗑 Delete. Each **▶ Resume run: …** item is now a submenu: **▶ Resume on this session** / **🗑 Delete run…** (`MainWindow.DeleteSavedRun`, same question as ⏯ Runs via `RunsWindow.ConfirmDelete`); **⏯ All runs…** below says how many more are paused. Decided without asking: "orchestration panel" read as that menu. Not checked on screen (tests/ui opens windows on the owner's desktop); `tests/ui/saved-runs.ps1` step 5 still finds the header. 541 tests passed, 13 skipped.
+
 ## Side piece, 2026-12-11 (evening): Save undid the helper's work
 
 Owner pressed 💾 Save on a template and lost what the helper had made. Likely: the helper (full session since #74) edited the template file on disk itself; the editor's draft predated that and Save (`AcceptDraftAsync`) put it over. Not proven (`orchestration/` untracked in Emerging Risk, helper keeps no transcript); the helper's version is lost. Fixes: `TemplateHelper.TemplateFilesRule` = `--disallowedTools Edit(orchestration/**)` (checked by hand: refused for absolute and relative paths, written without it; the live test `Live_it_cannot_write_a_template_file_itself` also passes without the rule, as the prompt alone stops it); Save compares `_diskStamp` (hashes of template and draft at edit start, draft refreshed after own writes) and asks before overwriting. Bash could still write there (owner's rules decide).
