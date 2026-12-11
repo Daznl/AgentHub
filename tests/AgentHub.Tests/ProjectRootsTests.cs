@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -608,7 +608,20 @@ public class ProjectRootsTests : IDisposable
                 Icon = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = TaskPaint.Fill(state) },
             });
         items.Children.Add(new MenuItem { Header = "Waits on… (W)" });
+        // A submenu header (🧭 Orchestrate's paused runs): an arrow, and its items in a pop-out of the same palette.
+        var header = new MenuItem { Header = "▶ Resume run: Staged build · step 1 of 3" };
+        header.Items.Add(new MenuItem { Header = "▶ Resume on this session" });
+        header.Items.Add(new MenuItem { Header = "🗑 Delete run…" });
+        items.Children.Add(header);
         Render(items, null, save: "menu-items.png");
+        Assert.Equal(MenuItemRole.SubmenuHeader, header.Role);
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)header.Template.FindName("Arrow", header)).Visibility);
+        var popup = (System.Windows.Controls.Primitives.Popup)header.Template.FindName("PART_Popup", header);
+        var submenu = (FrameworkElement)popup.Child;
+        popup.Child = null; // drawn here instead of in a window of its own on screen
+        var opened = new Border { Width = 240, Background = (Brush)app.Resources["WindowBackgroundBrush"], Child = submenu };
+        Render(opened, null, save: "menu-submenu.png");
+        Assert.Equal(2, FindAll<MenuItem>(submenu).Count);
     });
 
     private sealed class StubHost : IProjectRowHost
@@ -623,6 +636,18 @@ public class ProjectRootsTests : IDisposable
         public void SetWaiting(PlanNode project, PlanNode node, bool waiting) { }
         public void ClearWaits(PlanNode project, PlanNode node) { }
         public void SetOnHold(PlanNode project, PlanNode node, bool onHold) { }
+    }
+
+    private static List<T> FindAll<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var found = new List<T>();
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T t) found.Add(t);
+            found.AddRange(FindAll<T>(child));
+        }
+        return found;
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
