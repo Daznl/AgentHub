@@ -323,17 +323,33 @@ public partial class MainWindow : Window
             item.Click += (_, _) => AttachPaneOrchestrator(pane, null, template, project);
             menu.Items.Add(item);
         }
-        // The project's paused runs: picked up on this session where they stood.
-        foreach (var saved in project is null ? [] : SavedRuns().Where(r => !r.IsFinished && SameFolder(r.Project, project)).Take(5))
+        // The project's paused runs, the five latest: each opens to resume it on this session or delete it.
+        var paused = project is null ? [] : SavedRuns().Where(r => !r.IsFinished && SameFolder(r.Project, project)).ToList();
+        foreach (var saved in paused.Take(5))
         {
             var item = new MenuItem
             {
                 Header = $"▶ Resume run: {saved.TemplateName} · {saved.Progress}",
-                ToolTip = $"Pick this paused run up on this session and carry it on from where it stood. Last moved {saved.UpdatedAt.LocalDateTime:d MMM HH:mm}." +
+                ToolTip = $"Paused run, last moved {saved.UpdatedAt.LocalDateTime:d MMM HH:mm}: resume it on this session or delete it." +
                           (string.IsNullOrWhiteSpace(saved.Reason) ? "" : "\n\n" + saved.Reason),
             };
-            item.Click += (_, _) => ResumeRun(saved, pane);
+            var resume = new MenuItem { Header = "▶ Resume on this session", ToolTip = "Carry this run on here from where it stood." };
+            resume.Click += (_, _) => ResumeRun(saved, pane);
+            var delete = new MenuItem { Header = "🗑 Delete run…", ToolTip = "Forget this run, after asking. The project, its template and its sessions are not touched." };
+            delete.Click += (_, _) => DeleteSavedRun(saved);
+            item.Items.Add(resume);
+            item.Items.Add(delete);
             menu.Items.Add(item);
+        }
+        if (paused.Count > 0)
+        {
+            var all = new MenuItem
+            {
+                Header = paused.Count > 5 ? $"⏯ All runs… ({paused.Count - 5} more paused here)" : "⏯ All runs…",
+                ToolTip = "Every run kept on this computer, to resume or delete.",
+            };
+            all.Click += (_, _) => OpenRuns_Click(all, new RoutedEventArgs());
+            menu.Items.Add(all);
         }
         var advanced = new MenuItem
         {
@@ -390,6 +406,19 @@ public partial class MainWindow : Window
         }
         if (_runsWindow.WindowState == WindowState.Minimized) _runsWindow.WindowState = WindowState.Normal;
         _runsWindow.Activate();
+    }
+
+    /// <summary>🗑 Delete run… in the 🧭 Orchestrate menu: the same question as ⏯ Runs asks, then only the run's record goes.</summary>
+    private void DeleteSavedRun(RunRecord record)
+    {
+        if (!RunsWindow.ConfirmDelete(this, record)) return;
+        try
+        {
+            _runStore.Delete(record.Id);
+            StatusText.Text = $"Runs: deleted the run of {record.TemplateName}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = "Runs: could not delete the run: " + ex.Message; }
+        _runsWindow?.Refresh();
     }
 
     /// <summary>
