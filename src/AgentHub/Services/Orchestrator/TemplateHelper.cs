@@ -145,7 +145,8 @@ public static class TemplateHelper
 
             You are a full Claude Code session running in the project folder (it is in the message), with its CLAUDE.md
             and the owner's settings and permission rules. Read what you need: the written plan, its handoff notes, the
-            code a stage touches. When the owner asks, change files yourself: update the plan, fix a document, edit your
+            code a stage touches. You may also read (not change) the folder that holds the project: its other worktrees
+            and project files, where a plan often sits. When the owner asks, change files yourself: update the plan, fix a document, edit your
             own instructions file. File edits are accepted. Other actions follow the owner's permission rules, and one
             that is refused you report in `answer`, with the error.
 
@@ -274,6 +275,25 @@ public static class TemplateHelper
     })).ToArray();
 
     /// <summary>
+    /// Read access (no edits) to the folder that holds the project: its sibling worktrees and project files, where the plan
+    /// often is (<c>C:\Projects\Emerging Risk\emerging-risk-plan\docs\build-plan.md</c> beside the <c>emerging-risk</c>
+    /// checkout). Print mode cannot ask, so a read outside the project was refused (owner, 2026-12-12: "it was able to find
+    /// the plan but it was unable to access it"). Read rules cover Read, Glob and Grep. None when the parent is a drive root
+    /// (that would be the whole drive), a network path, or a path with characters a rule treats as a pattern.
+    /// </summary>
+    public static IReadOnlyList<string> ReadAround(string projectFolder)
+    {
+        string? parent;
+        try { parent = Path.GetDirectoryName(Path.GetFullPath(projectFolder).TrimEnd('\\', '/')); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return []; }
+        if (parent is null || parent.StartsWith(@"\\", StringComparison.Ordinal) || Path.GetPathRoot(parent) == parent
+            || parent.Length < 3 || parent[1] != ':' || parent.IndexOfAny(['*', '?', '[', ']', '{', '}', '(', ')']) >= 0)
+            return [];
+        // Claude Code's absolute form on Windows: //c/Projects/... (the "//C:/..." form is not matched).
+        return [$"Read(//{char.ToLowerInvariant(parent[0])}{parent[2..].Replace('\\', '/')}/**)"];
+    }
+
+    /// <summary>
     /// Print mode as a standard session (run in the project folder): every tool, the owner's settings and MCP servers,
     /// file edits accepted, other tools by the owner's permission rules. Its own folder is added so it can edit its
     /// instructions file. No saved session: the conversation goes in each request. The prompt comes from a file.
@@ -281,11 +301,11 @@ public static class TemplateHelper
     /// replies, to go to the draft, or the editor's Save puts the owner's draft over them (owner, 2026-12-11: "I just
     /// pressed save and it undid everything that the agent had made").
     /// </summary>
-    public static IReadOnlyList<string> Arguments(string systemPromptFile) =>
+    public static IReadOnlyList<string> Arguments(string systemPromptFile, string projectFolder) =>
     [
         "-p", "--output-format", "json", "--json-schema", ReplySchema,
         "--permission-mode", "acceptEdits",
-        "--allowedTools", .. GitAllowed,
+        "--allowedTools", .. GitAllowed, .. ReadAround(projectFolder),
         "--disallowedTools", TemplateFilesRule, .. GitRefused,
         "--no-session-persistence",
         "--add-dir", WorkingDirectory,
@@ -402,7 +422,7 @@ public static class TemplateHelper
             (int ExitCode, string StdOut, string StdErr) run;
             try
             {
-                run = await runner.RunAsync(command, Arguments(promptFile), context.ProjectFolder, cancellationToken, Timeout,
+                run = await runner.RunAsync(command, Arguments(promptFile, context.ProjectFolder), context.ProjectFolder, cancellationToken, Timeout,
                     standardInput: BuildRequest(context, history, request), removeEnvironment: ClaudeJsonSession.StrippedEnvironment);
             }
             catch (Win32Exception)
