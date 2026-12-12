@@ -57,7 +57,7 @@ public class TemplateHelperTests : IDisposable
     [Fact]
     public void It_runs_as_a_standard_session_that_may_edit_files_and_its_own_instructions()
     {
-        var args = TemplateHelper.Arguments(@"C:\x\prompt.md").ToList();
+        var args = TemplateHelper.Arguments(@"C:\x\prompt.md", @"C:\Projects\Emerging Risk\emerging-risk").ToList();
         // Every tool, the owner's settings and MCP servers: nothing narrows them.
         Assert.DoesNotContain("--tools", args);
         Assert.DoesNotContain("--setting-sources", args);
@@ -71,9 +71,23 @@ public class TemplateHelperTests : IDisposable
     }
 
     [Fact]
+    public void It_may_read_the_folder_around_the_project_where_sibling_worktrees_hold_the_plan()
+    {
+        var args = TemplateHelper.Arguments(@"C:\x\prompt.md", @"C:\Projects\Emerging Risk\emerging-risk").ToList();
+        var allowed = args.Skip(args.IndexOf("--allowedTools") + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
+        Assert.Contains("Read(//c/Projects/Emerging Risk/**)", allowed);
+        Assert.DoesNotContain(allowed, a => a.StartsWith("Edit(", StringComparison.Ordinal) || a.StartsWith("Write(", StringComparison.Ordinal));
+        Assert.Equal(["Read(//d/Work/**)"], TemplateHelper.ReadAround(@"D:\Work\repo\"));
+        // never the whole drive, a network share, or a path a rule would read as a pattern
+        Assert.Empty(TemplateHelper.ReadAround(@"C:\repo"));
+        Assert.Empty(TemplateHelper.ReadAround(@"\\server\share\x\repo"));
+        Assert.Empty(TemplateHelper.ReadAround(@"C:\Odd (copy)\repo"));
+    }
+
+    [Fact]
     public void It_may_commit_open_and_merge_pull_requests_but_never_rewrite_history()
     {
-        var args = TemplateHelper.Arguments(@"C:\x\prompt.md").ToList();
+        var args = TemplateHelper.Arguments(@"C:\x\prompt.md", @"C:\Projects\Emerging Risk\emerging-risk").ToList();
         var allowed = args.Skip(args.IndexOf("--allowedTools") + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
         var refused = args.Skip(args.IndexOf("--disallowedTools") + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
         foreach (var shell in new[] { "Bash", "PowerShell" })
