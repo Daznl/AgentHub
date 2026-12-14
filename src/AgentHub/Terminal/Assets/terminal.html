@@ -240,19 +240,19 @@
       return true;
     });
 
-    // Minimal right-click context menu for copy/paste.
+    // Right-click menu: Copy, Paste, then the quick phrases from settings (QuickPhrases), which the host types and submits.
     const menu = document.createElement('div');
     menu.style.cssText = [
       'position:fixed', 'z-index:1000', 'display:none',
       'background:#111A28', 'border:1px solid #24344B', 'border-radius:6px',
       'padding:4px', 'box-shadow:0 4px 16px rgba(0,0,0,0.5)',
       'font-family:Consolas, "Segoe UI", sans-serif', 'font-size:13px',
-      'color:#E6F1FF', 'user-select:none', 'min-width:120px'
+      'color:#E6F1FF', 'user-select:none', 'min-width:120px', 'max-width:380px'
     ].join(';');
     function makeItem(label, onClick) {
       const item = document.createElement('div');
       item.textContent = label;
-      item.style.cssText = 'padding:6px 12px;border-radius:4px;cursor:pointer';
+      item.style.cssText = 'padding:6px 12px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
       item.addEventListener('mouseenter', () => { item.style.background = '#1E3350'; });
       item.addEventListener('mouseleave', () => { item.style.background = 'transparent'; });
       item.addEventListener('mousedown', ev => {
@@ -266,7 +266,27 @@
     const pasteItem = makeItem('Paste', pasteClipboard);
     menu.appendChild(copyItem);
     menu.appendChild(pasteItem);
+    const phraseSection = document.createElement('div');
+    menu.appendChild(phraseSection);
     document.body.appendChild(menu);
+
+    function setPhrases(items) {
+      phraseSection.textContent = '';
+      const phrases = (items || []).filter(p => typeof p === 'string' && p.trim());
+      if (!phrases.length) return;
+      const rule = document.createElement('div');
+      rule.style.cssText = 'height:1px;margin:4px 6px;background:#24344B';
+      phraseSection.appendChild(rule);
+      const heading = document.createElement('div');
+      heading.textContent = 'Quick phrases';
+      heading.style.cssText = 'padding:4px 12px 2px;font-size:11px;color:#5A6B85';
+      phraseSection.appendChild(heading);
+      for (const phrase of phrases) {
+        const item = makeItem(phrase, () => postToHost({ type: 'phrase', text: phrase }));
+        item.title = phrase;
+        phraseSection.appendChild(item);
+      }
+    }
 
     function hideMenu() { menu.style.display = 'none'; }
 
@@ -275,9 +295,11 @@
       const hasSelection = !!term.getSelection();
       copyItem.style.opacity = hasSelection ? '1' : '0.4';
       copyItem.style.pointerEvents = hasSelection ? 'auto' : 'none';
-      menu.style.left = Math.min(e.clientX, window.innerWidth - 130) + 'px';
-      menu.style.top = Math.min(e.clientY, window.innerHeight - 80) + 'px';
       menu.style.display = 'block';
+      const left = Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 4);
+      const top = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 4);
+      menu.style.left = Math.max(4, left) + 'px';
+      menu.style.top = Math.max(4, top) + 'px';
     });
     window.addEventListener('mousedown', e => { if (!menu.contains(e.target)) hideMenu(); });
     window.addEventListener('scroll', hideMenu, true);
@@ -314,6 +336,8 @@
           captureTerminal(msg.token);
         } else if (msg && msg.type === 'toast') {
           showToast(msg.text || '', !!msg.error);
+        } else if (msg && msg.type === 'phrases') {
+          setPhrases(msg.items);
         }
       });
 

@@ -261,6 +261,7 @@ public partial class MainWindow : Window
         pane.AttentionRequested += OnPaneAttentionRequested;
         pane.ConfigureAttention(_settings.AttentionFlashEnabled, _settings.AttentionIdleSeconds);
         pane.ConfigureContext(_settings.ClaudeContextWindowTokens);
+        pane.ConfigureQuickPhrases(_settings.QuickPhrases);
         pane.ConfigureHistory(HistoryArchiveRoot);
         pane.ConfigureHost(_sessionHosts);
         pane.UpdateRepositories(_settings.Repositories);

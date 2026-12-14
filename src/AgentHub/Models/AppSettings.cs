@@ -105,6 +105,22 @@ public sealed class AppSettings
     /// <summary>The Claude model that writes the story's sentences (passed as <c>--model</c>); a small one is plenty. Empty: Claude Code's default.</summary>
     public string StoryModel { get; set; } = "haiku";
 
+    /// <summary>
+    /// Phrases under Copy and Paste in a Cockpit terminal's right-click menu. Picking one types it into the session and
+    /// presses Enter. Defaults are the owner's most frequent prompts in Claude Code's history; edit or reorder freely.
+    /// </summary>
+    public List<string> QuickPhrases { get; set; } =
+    [
+        "Can you commit, document everything you have done this session and then handoff",
+        "Read the handoff and continue",
+        "Where did we get up to with this project?",
+        "Yes, merge and deploy",
+        "Launch it and pin it",
+        "Is it done yet?",
+        "Continue",
+        "Show me"
+    ];
+
     /// <summary>Last folder chosen for "open a shell in a folder"; the picker starts here next time.</summary>
     public string? LastTerminalFolder { get; set; }
 

@@ -81,6 +81,25 @@ public partial class EmbeddedTerminalControl : UserControl, IDisposable
         set => _attention.IdleThreshold = TimeSpan.FromSeconds(Math.Max(0.5, value));
     }
 
+    private IReadOnlyList<string> _quickPhrases = [];
+
+    /// <summary>Phrases in the right-click menu under Copy and Paste. Blank ones are dropped.</summary>
+    public IReadOnlyList<string> QuickPhrases
+    {
+        get => _quickPhrases;
+        set
+        {
+            _quickPhrases = (value ?? []).Select(FlattenPrompt).Where(p => p.Length > 0).ToList();
+            if (_isTerminalReady) PostQuickPhrases();
+        }
+    }
+
+    private void PostQuickPhrases()
+    {
+        try { WebView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "phrases", items = _quickPhrases })); }
+        catch { }
+    }
+
     public EmbeddedTerminalControl()
     {
         InitializeComponent();
@@ -595,6 +614,13 @@ public partial class EmbeddedTerminalControl : UserControl, IDisposable
         if (oneLine.Length == 0) return;
         if (_answerTrust && !_promptSent) await WaitUntilReadyAsync();
         _promptSent = true;
+        await TypeAndSubmitAsync(oneLine, enterDelayMs);
+    }
+
+    private async Task TypeAndSubmitAsync(string prompt, int enterDelayMs)
+    {
+        var oneLine = FlattenPrompt(prompt);
+        if (oneLine.Length == 0) return;
         SendInput(_paste.Wrap(oneLine));
         await Task.Delay(enterDelayMs);
         SendInput("\r");
@@ -686,6 +712,7 @@ public partial class EmbeddedTerminalControl : UserControl, IDisposable
                     _isTerminalReady = true;
                     if (root.TryGetProperty("cols", out var c)) _cols = c.GetInt32();
                     if (root.TryGetProperty("rows", out var r)) _rows = r.GetInt32();
+                    PostQuickPhrases();
                     if (_pendingLaunch is { } launch)
                     {
                         _pendingLaunch = null;
@@ -717,6 +744,15 @@ public partial class EmbeddedTerminalControl : UserControl, IDisposable
                             _trust.UserTyped(); // the owner's own keys answer whatever check was on screen
                             _session?.Write(data);
                         }
+                    }
+                    break;
+
+                case "phrase":
+                    // The owner picked a quick phrase from the right-click menu: typed and submitted as if by hand.
+                    if (_session != null && root.TryGetProperty("text", out var phraseProp) && phraseProp.GetString() is { Length: > 0 } phrase)
+                    {
+                        _trust.UserTyped();
+                        _ = TypeAndSubmitAsync(phrase, 600);
                     }
                     break;
 
