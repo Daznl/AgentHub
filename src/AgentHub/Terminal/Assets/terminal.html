@@ -255,8 +255,10 @@
       item.style.cssText = 'padding:6px 12px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
       item.addEventListener('mouseenter', () => { item.style.background = '#1E3350'; });
       item.addEventListener('mouseleave', () => { item.style.background = 'transparent'; });
+      // Left button only: a second right-click on an open menu must not run the item under the cursor.
       item.addEventListener('mousedown', ev => {
         ev.preventDefault();
+        if (ev.button !== 0) return;
         hideMenu();
         onClick();
       });
@@ -290,8 +292,15 @@
 
     function hideMenu() { menu.style.display = 'none'; }
 
-    document.getElementById('terminal-container').addEventListener('contextmenu', e => {
+    // Right-click only opens the menu. Caught before xterm sees it, so it is never reported to the program in the
+    // terminal (Claude Code turns mouse tracking on and could paste on it) and nothing is pasted.
+    const container = document.getElementById('terminal-container');
+    for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+      container.addEventListener(type, e => { if (e.button === 2) e.stopPropagation(); }, true);
+    }
+    container.addEventListener('contextmenu', e => {
       e.preventDefault();
+      e.stopPropagation();
       const hasSelection = !!term.getSelection();
       copyItem.style.opacity = hasSelection ? '1' : '0.4';
       copyItem.style.pointerEvents = hasSelection ? 'auto' : 'none';
@@ -300,7 +309,7 @@
       const top = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 4);
       menu.style.left = Math.max(4, left) + 'px';
       menu.style.top = Math.max(4, top) + 'px';
-    });
+    }, true);
     window.addEventListener('mousedown', e => { if (!menu.contains(e.target)) hideMenu(); });
     window.addEventListener('scroll', hideMenu, true);
     window.addEventListener('blur', hideMenu);
