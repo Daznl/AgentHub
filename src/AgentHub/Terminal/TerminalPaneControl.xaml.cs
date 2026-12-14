@@ -161,6 +161,9 @@ public partial class TerminalPaneControl : UserControl, IDisposable
         Terminal.AttentionIdleSeconds = idleSeconds;
     }
 
+    /// <summary>Phrases offered in the terminal's right-click menu.</summary>
+    public void ConfigureQuickPhrases(IReadOnlyList<string> phrases) => Terminal.QuickPhrases = phrases;
+
     /// <summary>Window size assumed for Claude Code sessions, which do not record it. Applies from the next launch.</summary>
     public void ConfigureContext(long claudeContextWindowTokens) => _claudeContextWindowTokens = claudeContextWindowTokens;
 
