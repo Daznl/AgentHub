@@ -46,7 +46,7 @@ run: 20261211-160800-emerging-risk-hands-off-u-to-3
 project: emerging-risk
 step: u2-build
 cause: escalation       # escalation | question | problem | owner | before-start
-stopped: 2026-12-11T17:38+08:00
+stopped: 2026-12-11T17:38:00+08:00
 resumed: 2026-12-11T18:50+08:00   # empty while still stopped
 waited-minutes: 72
 lessons: L01            # empty until reviewed
