@@ -74,8 +74,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "push of $branch failed" }
         Push-Location $work
         try {
-            $url = & gh pr create --base main --head $branch --title "docs(learning): add $($files.Count) run records" --body "Learning records shared by scripts/Share-Learning.ps1."
+            # gh prints hints after the link; keep the link only
+            $created = & gh pr create --base main --head $branch --title "docs(learning): add $($files.Count) run records" --body "Learning records shared by scripts/Share-Learning.ps1." 2>$null
             if ($LASTEXITCODE -ne 0) { throw 'gh pr create failed' }
+            $url = $created | Where-Object { $_ -match '^https://' } | Select-Object -First 1
             Write-Output "Pull request: $url"
             Start-Sleep -Seconds 15  # checks appear a little after the pull request
             & gh pr checks $url --watch | Out-Null
