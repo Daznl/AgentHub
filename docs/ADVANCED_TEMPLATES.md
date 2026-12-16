@@ -74,6 +74,8 @@ What it builds or changes is never saved by it. AgentHub writes it as the templa
 
 It runs Claude Code in print mode on your own login (the command in Settings → Agents) as a standard session in the project folder: every tool, your settings, permission rules, hooks and MCP servers, the project's `CLAUDE.md`, file edits accepted (`--permission-mode acceptEdits`); anything else your permission rules do not allow is refused, and it says so. So it can update the plan or any other file when you ask, and says which files it changed. It may also read, not change, the folder that holds the project (`Read(//c/Projects/<Project>/**)`), so a plan in a sibling worktree or the project files is not refused; none when that folder is a drive root. Its own instructions are `C:\data\agenthub\template-helper\CLAUDE.md`, opened by **✎ Instructions** in its header in a Context window like every other instruction file (the same editor, Save, reload, and the crab that suggests edits): written on first use with the default way to build from a plan, then yours to edit (the helper may edit it too when asked), read again on every request and added after its fixed rules (reply format, step kinds, ids). No saved session: the conversation goes with each request. It cannot write `orchestration/` itself: its edit tools are refused there (`--disallowedTools "Edit(orchestration/**)"`), so a template always comes back to the draft. **💾 Save** also checks the template file and its draft on disk: if something else changed either since editing started, it asks before putting the draft over that change. `AGENTHUB_TEMPLATE_HELPER_COMMAND` replaces the command, for UI tests with a scripted helper.
 
+**Lessons from past runs.** The helper is also given the open lessons of `Learning/lessons/` marked `planning` or `before-go` (see "Learning from runs" below), and told to start every new template with a **Check before Go** stage: a step running each relevant lesson's check against the project, a decision sweep (every open decision, with a recommendation), and an ask-owner step that puts the list to you in one sitting. It names the lessons the plan still risks.
+
 **A template a run follows** can be changed too, as a draft: the helper is told which steps the run has reached and to keep them as they are. Saved, the change reaches the run as any save does (taken by a run not started, asked about for one that has started), never for reached steps (see "Changing a template while it is run" above).
 
 ## Where they live
@@ -190,6 +192,12 @@ Pausing and going on:
 
 The orchestrator's fixed rules still hold in a run. A step of the template is the owner asking for exactly that action (a `merge-branch` step needs no further approval), but never a force push, a rewrite of pushed history or anything destructive: such a step is escalated.
 
+## Learning from runs
+
+Every run adds to `Learning/` in the AgentHub repository (format: `Learning/README.md`). When a run pauses, `RunRecorder` writes a stop to `Learning/stops/<run>/` (step, cause, what you were told, when), and adds the resume time when it goes on; when a run finishes or is taken off its pane, a summary goes to `Learning/runs/`. The text is redacted first (`LearningText.Redact`: ids, links, addresses, hostnames, user paths, admin accounts, sign-in codes, keys), as the repository is public. The folder is the clone the installed app was built from (`AgentHubRepository`; `C:\data\agenthub\learning` without one; `AGENTHUB_LEARNING_DIR` replaces it). The files stay untracked until `scripts\Share-Learning.cmd` takes them to `main` through a pull request, from a separate worktree; open stops wait for the next share.
+
+Lessons are written from the stops (`Learning/lessons/`, one each). Open lessons marked `running` go into the orchestrator's prompt; those marked `planning` or `before-go` into the Template helper's. A lesson whose prevention AgentHub has built in is marked `fixed` and goes to neither. Origin: [ORCHESTRATION_RETROSPECTIVE_2026-12.md](ORCHESTRATION_RETROSPECTIVE_2026-12.md).
+
 ## Build order
 
 1. [x] File format, checks, project store (`AdvancedTemplate.cs`, `AdvancedTemplateTests.cs`)
@@ -199,3 +207,4 @@ The orchestrator's fixed rules still hold in a run. A step of the template is th
 5. [x] Editing by hand through drafts, also while a run is paused (`TemplateEditing`, `AdvancedTemplatesWindow.Editing.cs`, `TemplateRun.Rebase`, `PaneOrchestrator.ApplyTemplate`, `TemplateEditingTests`, `tests/ui/template-editing.ps1`)
 6. [x] The helper crab: builds a template from a plan, changes one from a request (`TemplateHelper`, `AdvancedTemplatesWindow.Helper.cs`, `TemplateHelperTests`, `tests/ui/template-helper.ps1`, which with `-Live` runs the real helper)
 7. [ ] Parallel stages across panes
+8. [x] Learning from runs: stops and summaries recorded, shared to `main`, lessons in the helper's and orchestrator's prompts (`Services/Learning`, `scripts/Share-Learning.ps1`, `LearningTests`). Remaining: a review step that turns new stops into lessons

@@ -4,9 +4,16 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
-## Side piece, 2026-12-16: orchestration retrospective, record of stops scoped
+## Side piece, 2026-12-16: Learning, a shared record of what stops runs
 
-Owner asked what went right and wrong in the Newsfeed and Emerging Risk runs, and for a record in this repo that every computer can add to. Done: `docs/ORCHESTRATION_RETROSPECTIVE_2026-12.md` (six runs, twelve lessons L01–L12, four already fixed, and the scope of the record as a walkthrough). Not built yet, by the build order (scope → demo → plan): the record itself. Waiting on the owner for (1) the name of the record's folder in this repo (his to name), (2) a go on the scope. Then the demo: past runs harvested into that folder as files, one per stop, run and lesson. Helper scripts used for the analysis (not in the repo): `timeline.js`, `workerstats.js` in the session scratchpad; rebuild them from the doc's method if needed.
+Owner asked what went right and wrong in the Newsfeed and Emerging Risk runs, and for a record in this repo every computer can add to. Owner named it `Learning`; said AgentHub does no demos (scope, plan, build). Built, PRs #92 to #99, deployed:
+1. `docs/ORCHESTRATION_RETROSPECTIVE_2026-12.md`: the analysis; `Learning/` seeded with 13 lessons, 7 past runs, 9 stops (format `Learning/README.md`).
+2. `AgentHubRepository.Find`: the build stamps its clone folder (`AssemblyMetadata SourceRepository`), so the installed app finds `workflows/local` and `Learning/` (it never found this clone, on the OneDrive desktop as `AgentHub-main`).
+3. `RunRecorder` + `LearningStore`: a stop per pause (closed on resume, found again after a restart), a run summary when finished or taken off; text through `LearningText.Redact`.
+4. `scripts\Share-Learning.cmd` (`-WhatIf`): untracked records to `main` via a worktree in `C:\data\agenthub\learning-share`, PR, checks, merge; local copies then removed and main pulled. Tested live (#97, L13).
+5. `LearningGuide`: open `running` lessons in the orchestrator's prompt; `planning`/`before-go` in the Template helper's, which starts new templates with a Check before Go stage.
+
+Decided without asking: the repo is **public**, owner said "build it" without choosing where Learning lives, so records go here with redaction. Moving it to a private repo or making this one private is still open with the owner. Found and repaired: this clone was missing 13 git objects (likely OneDrive); `git fetch --refetch` fixed it. Next: a review step that turns new stops (empty `lessons:`) into lessons; mark a lesson `fixed` when AgentHub builds its prevention in. 589 tests passed, 15 skipped.
 
 ## Side piece, 2026-12-11 (late night): work done during a pause, and skips on the owner's word
 
