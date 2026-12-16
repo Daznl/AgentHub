@@ -30,7 +30,8 @@ public sealed class LearningStore
             : AgentHubRepository.Find() is { } repo ? Path.Combine(repo, "Learning")
             : FallbackRoot;
 
-    private static string Time(DateTimeOffset t) => t.ToString("yyyy-MM-dd'T'HH:mmzzz", CultureInfo.InvariantCulture);
+    // To the second: the minutes waited are worked out from these, and a minute-only stamp was a minute out (test, 2026-12-16).
+    private static string Time(DateTimeOffset t) => t.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
 
     /// <summary>The project as a folder name only (a full path holds the user's name).</summary>
     public static string ProjectName(string? project) =>
