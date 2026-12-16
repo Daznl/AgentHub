@@ -31,6 +31,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The clone this build came from, so the installed app finds workflows/local and Learning/ (Services/AgentHubRepository.cs) -->
+    <AssemblyMetadata Include="SourceRepository" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Terminal\Assets\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

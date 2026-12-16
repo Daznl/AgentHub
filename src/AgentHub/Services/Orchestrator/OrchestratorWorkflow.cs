@@ -174,25 +174,13 @@ public sealed class WorkflowCatalogue
     }
 
     /// <summary>
-    /// <c>workflows/local/</c> of the AgentHub repository this build came from (or Desktop\AgentHub); without a repository,
+    /// <c>workflows/local/</c> of the AgentHub repository this build came from (<see cref="AgentHubRepository"/>); without one,
     /// <c>C:\data\agenthub\workflows</c>. <c>AGENTHUB_WORKFLOWS_DIR</c> overrides it.
     /// </summary>
     public static string DefaultOwnFolder() =>
         Environment.GetEnvironmentVariable("AGENTHUB_WORKFLOWS_DIR") is { Length: > 0 } custom ? custom
-        : FindAgentHubRepository() is { } repo ? Path.Combine(repo, "workflows", LocalSubfolder)
+        : AgentHubRepository.Find() is { } repo ? Path.Combine(repo, "workflows", LocalSubfolder)
         : @"C:\data\agenthub\workflows";
-
-    private static string? FindAgentHubRepository()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            // ".git" is a folder in a clone and a file in a git worktree
-            if (File.Exists(Path.Combine(dir.FullName, "AgentHub.sln")) && Path.Exists(Path.Combine(dir.FullName, ".git")))
-                return dir.FullName;
-        }
-        var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop", "AgentHub");
-        return Path.Exists(Path.Combine(desktop, ".git")) ? desktop : null;
-    }
 
     public Task<List<OrchestratorWorkflow>> ListAsync()
     {
