@@ -4,6 +4,10 @@ Written 2026-11-14 at the end of the session that built stage 6 (the Template he
 
 Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is, how it is used, the file format, how a run works, editing, the build order). This file only adds what that one does not say: where things stand, what was decided, what to do next and what to watch for.
 
+## Side piece, 2026-12-16: orchestration retrospective, record of stops scoped
+
+Owner asked what went right and wrong in the Newsfeed and Emerging Risk runs, and for a record in this repo that every computer can add to. Done: `docs/ORCHESTRATION_RETROSPECTIVE_2026-12.md` (six runs, twelve lessons L01–L12, four already fixed, and the scope of the record as a walkthrough). Not built yet, by the build order (scope → demo → plan): the record itself. Waiting on the owner for (1) the name of the record's folder in this repo (his to name), (2) a go on the scope. Then the demo: past runs harvested into that folder as files, one per stop, run and lesson. Helper scripts used for the analysis (not in the repo): `timeline.js`, `workerstats.js` in the session scratchpad; rebuild them from the doc's method if needed.
+
 ## Side piece, 2026-12-11 (late night): work done during a pause, and skips on the owner's word
 
 Owner, Newsfeed run `20261211-211435-demo-parity-on-dev` (Terminal 1): stopped, confused. At step 14 (`p2-read`) the orchestrator escalated three gaps; the owner typed "do what you think is best" into the worker's terminal, and the worker built, merged (#40 `a71b499`, #41) and checked P2 on dev. A paused run ignores worker turns (`HandleTurnEndAsync`), so the orchestrator never saw it; answered later in the box, it told the worker to "change no code", then escalated again offering "accept and skip to P3", which it had no means to do (the run would have re-sent build, commit, pull request and merge of P2). Fixed:
