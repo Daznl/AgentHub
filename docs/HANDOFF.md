@@ -6,7 +6,7 @@ Read first: `AGENTS.md`, then `docs/ADVANCED_TEMPLATES.md` (what the feature is,
 
 ## Side piece, 2026-12-16: Learning, a shared record of what stops runs
 
-Owner asked what went right and wrong in the Newsfeed and Emerging Risk runs, and for a record in this repo every computer can add to. Owner named it `Learning`; said AgentHub does no demos (scope, plan, build). Built, PRs #92 to #99, deployed:
+Owner asked what went right and wrong in the Newsfeed and Emerging Risk runs, and for a record in this repo every computer can add to. Owner named it `Learning`; said AgentHub does no demos (scope, plan, build). Built, PRs #92 to #100, deployed:
 1. `docs/ORCHESTRATION_RETROSPECTIVE_2026-12.md`: the analysis; `Learning/` seeded with 13 lessons, 7 past runs, 9 stops (format `Learning/README.md`).
 2. `AgentHubRepository.Find`: the build stamps its clone folder (`AssemblyMetadata SourceRepository`), so the installed app finds `workflows/local` and `Learning/` (it never found this clone, on the OneDrive desktop as `AgentHub-main`).
 3. `RunRecorder` + `LearningStore`: a stop per pause (closed on resume, found again after a restart), a run summary when finished or taken off; text through `LearningText.Redact`.
