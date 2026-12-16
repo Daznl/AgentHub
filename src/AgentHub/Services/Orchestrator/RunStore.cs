@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AgentHub.Services.Learning;
 
 namespace AgentHub.Services.Orchestrator;
 
@@ -182,25 +183,34 @@ public sealed class RunStore
 /// <summary>
 /// Keeps one run's record up to date while an orchestrator follows it: written when the run moves, not at every
 /// message. When the orchestrator is taken off (or AgentHub closes), a run that was running is recorded as paused, since
-/// nothing follows it any more.
+/// nothing follows it any more. With a <see cref="LearningStore"/>, every pause is also written to <c>Learning/stops/</c>
+/// (closed with its resume time when the run goes on) and the run's summary to <c>Learning/runs/</c> when it finishes or
+/// is taken off.
 /// </summary>
 public sealed class RunRecorder : IDisposable
 {
     private readonly object _lock = new();
     private readonly RunStore _store;
     private readonly PaneOrchestrator _orchestrator;
+    private readonly LearningStore? _learning;
+    private RunState _lastState;
     private string _saved = "";
     private bool _closed;
 
     public RunRecord Record { get; }
     /// <summary>The last write failed (disk full, folder gone); null when the record is on disk as it should be.</summary>
     public string? Error { get; private set; }
+    /// <summary>The last write to the Learning record failed; null when it is up to date. Never stops the run being recorded.</summary>
+    public string? LearningError { get; private set; }
 
-    public RunRecorder(RunStore store, PaneOrchestrator orchestrator, RunRecord record)
+    public RunRecorder(RunStore store, PaneOrchestrator orchestrator, RunRecord record, LearningStore? learning = null)
     {
         _store = store;
         _orchestrator = orchestrator;
+        _learning = learning;
         Record = record;
+        // A saved run picked up again starts from where it stood: a run saved paused already has its stop on file.
+        _lastState = record.State;
         orchestrator.Changed += Save;
         Save();
     }
@@ -210,9 +220,29 @@ public sealed class RunRecorder : IDisposable
         lock (_lock)
         {
             if (_closed) return;
-            Record.Fill(_orchestrator, DateTimeOffset.Now);
+            var now = DateTimeOffset.Now;
+            Record.Fill(_orchestrator, now);
+            Learn(now);
             Write();
         }
+    }
+
+    /// <summary>A pause opens a stop, going on closes it, finishing writes the run's summary.</summary>
+    private void Learn(DateTimeOffset now)
+    {
+        var state = Record.State;
+        if (_learning is not null && state != _lastState)
+        {
+            try
+            {
+                if (state == RunState.Paused) _learning.OpenStop(Record, now);
+                else if (_lastState == RunState.Paused && _learning.OpenStopOf(Record.Id) is { } open) _learning.CloseStop(open, now);
+                if (state == RunState.Finished) _learning.WriteRun(Record, now);
+                LearningError = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LearningError = ex.Message; }
+        }
+        _lastState = state;
     }
 
     private void Write()
@@ -236,12 +266,20 @@ public sealed class RunRecorder : IDisposable
             if (_closed) return;
             _closed = true;
             _orchestrator.Changed -= Save;
-            Record.Fill(_orchestrator, DateTimeOffset.Now);
+            var now = DateTimeOffset.Now;
+            Record.Fill(_orchestrator, now);
+            Learn(now);
             if (Record.State == RunState.Running)
             {
                 Record.State = RunState.Paused;
                 Record.Cause = PauseCause.Owner;
                 Record.Reason = why;
+            }
+            // Taken off: the summary as it stands (a finished run wrote its own; one never started is not worth one).
+            if (_learning is not null && Record.State == RunState.Paused)
+            {
+                try { _learning.WriteRun(Record, now); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LearningError = ex.Message; }
             }
             Write();
         }
