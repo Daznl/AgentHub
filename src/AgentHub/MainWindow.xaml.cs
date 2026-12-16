@@ -379,6 +379,8 @@ public partial class MainWindow : Window
     // ---- Runs kept on disk: every run is recorded as it goes, and a paused one is picked up again from ⏯ Runs or 🧭 Orchestrate ----
 
     private readonly RunStore _runStore = new();
+    /// <summary>Where every run's stops and summary go (Learning/ in the AgentHub clone).</summary>
+    private readonly Services.Learning.LearningStore _learning = new();
     private RunsWindow? _runsWindow;
 
     private static bool SameFolder(string a, string b) =>
@@ -566,7 +568,7 @@ public partial class MainWindow : Window
                 Template = advanced.Serialize(), StartedAt = now,
             };
             record.Pane = $"Terminal {pane.PaneIndex}";
-            var recorder = new RunRecorder(_runStore, orchestrator, record);
+            var recorder = new RunRecorder(_runStore, orchestrator, record, _learning);
             if (recorder.Error is { } error) StatusText.Text = "Runs: this run could not be saved: " + error;
             _paneRuns[pane] = new PaneRun(project, advanced.Id, recorder);
             _ = OpenAdvancedTemplatesAsync(project, advanced.Id);
