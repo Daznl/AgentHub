@@ -121,3 +121,5 @@ Expected behaviour, as the owner would walk through it. Not a design; the demo c
    branch and pull request like any other change.
 
 Past runs (the six above) are the first records, harvested from the files listed at the top.
+
+**Built 2026-12-16** (pull requests #93 to #100): `Learning/` holds the seeded records; items 1, 2, 4, 6 and 7 work as described (see "Learning from runs" in [ADVANCED_TEMPLATES.md](ADVANCED_TEMPLATES.md)). Not built: item 3's review, and item 5 as a separate preflight (the Template helper puts the checks into the template's first stage instead).

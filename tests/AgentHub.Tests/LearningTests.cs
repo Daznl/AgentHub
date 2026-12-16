@@ -147,4 +147,44 @@ public class LearningTests : IDisposable
         Assert.False(Assert.Single(lessons, l => l.Id == "L05").IsOpen);
         Assert.All(lessons, l => Assert.False(string.IsNullOrWhiteSpace(l.Title)));
     }
+
+    // ---- Foresight: the lessons in the prompts ----
+
+    private static readonly Lesson[] Sample =
+    [
+        new("L01", "Access expires", "open", ["before-go"], "Check the sign-in."),
+        new("L03", "Gates at night", "open", ["planning", "running"], "Gates at stage ends."),
+        new("L05", "Owner talks to worker", "fixed", ["running"], "Built in."),
+        new("L11", "Ambiguous answer", "open", ["running"], "Ask again."),
+    ];
+
+    [Fact]
+    public void The_orchestrator_is_given_the_open_lessons_about_running_only()
+    {
+        var prompt = PaneOrchestrator.SystemPrompt(@"C:\p\My App", "Terminal 2", null, lessons: Sample);
+        Assert.Contains("===== LESSONS FROM PAST RUNS =====", prompt);
+        Assert.Contains("L03: Gates at night", prompt);
+        Assert.Contains("L11: Ambiguous answer", prompt);
+        Assert.DoesNotContain("L05", prompt); // fixed: built into AgentHub
+        Assert.DoesNotContain("L01", prompt); // before Go: the helper's business
+        Assert.DoesNotContain("LESSONS FROM PAST RUNS", PaneOrchestrator.SystemPrompt(@"C:\p\My App", "Terminal 2", null));
+    }
+
+    [Fact]
+    public void The_template_helper_is_told_to_start_with_a_check_stage_built_from_the_planning_lessons()
+    {
+        var lessons = LearningGuide.PlanningSection(Sample);
+        Assert.Contains("Check before Go", lessons);
+        Assert.Contains("decision sweep", lessons);
+        Assert.Contains("## L01: Access expires (before-go)", lessons);
+        Assert.Contains("## L03: Gates at night", lessons);
+        Assert.DoesNotContain("L11", lessons);
+        Assert.DoesNotContain("L05", lessons);
+
+        var prompt = TemplateHelper.PromptWith("Always add a review step.", lessons);
+        Assert.StartsWith(TemplateHelper.SystemPrompt, prompt);
+        Assert.True(prompt.IndexOf("Check before Go", StringComparison.Ordinal) < prompt.IndexOf("Always add a review step.", StringComparison.Ordinal));
+        Assert.EndsWith("Always add a review step.\n", prompt); // the owner's own instructions stay last
+        Assert.Equal("", LearningGuide.PlanningSection([]));
+    }
 }

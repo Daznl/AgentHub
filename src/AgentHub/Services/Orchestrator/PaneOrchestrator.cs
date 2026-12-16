@@ -278,7 +278,7 @@ public sealed partial class PaneOrchestrator : IDisposable
         var folder = Path.Combine(sessionsRoot ?? DefaultSessionsRoot, $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{OrchestratorMessages.Slug(Path.GetFileName(projectDirectory.TrimEnd('\\', '/')))}");
         // Its own session loads no CLAUDE.md, so the worker's instruction files are copied into its prompt.
         var rules = OrchestratorRules.Gather(projectDirectory, Instructions.InstructionFiles.DetectCli(worker.SessionLaunch?.CommandLine));
-        var prompt = SystemPrompt(projectDirectory, paneLabel, workflow, rules, advanced);
+        var prompt = SystemPrompt(projectDirectory, paneLabel, workflow, rules, advanced, Learning.LearningGuide.Load());
         var schema = advanced is null ? PaneDecision.Schema : PaneDecision.RunSchema;
         var brainModel = advanced?.Model ?? workflow?.Model ?? model;
 
@@ -304,9 +304,13 @@ public sealed partial class PaneOrchestrator : IDisposable
 
     /// <param name="rules">The worker's instruction files (<see cref="OrchestratorRules.Gather"/>); the fixed rules are always included.</param>
     /// <param name="advanced">The advanced template the orchestrator follows: adds the run's rules and its outline.</param>
-    public static string SystemPrompt(string projectDirectory, string paneLabel, OrchestratorWorkflow? workflow, IReadOnlyList<RulesFile>? rules = null, AdvancedTemplate? advanced = null)
+    /// <param name="lessons">Lessons from past runs (<c>Learning/</c>); the open ones about running go in after the owner's files.</param>
+    public static string SystemPrompt(string projectDirectory, string paneLabel, OrchestratorWorkflow? workflow, IReadOnlyList<RulesFile>? rules = null,
+        AdvancedTemplate? advanced = null, IReadOnlyList<Learning.Lesson>? lessons = null)
     {
         var prompt = BasePrompt(projectDirectory, paneLabel, workflow, rules);
+        var learned = Learning.LearningGuide.RunningSection(lessons ?? []);
+        if (learned.Length > 0) prompt += "\n\n" + learned;
         return advanced is null ? prompt : prompt + "\n\n\n" + RunPrompt(advanced);
     }
 

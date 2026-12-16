@@ -99,11 +99,17 @@ public static class TemplateHelper
         if (!File.Exists(InstructionsFile)) File.WriteAllText(InstructionsFile, DefaultInstructions.ReplaceLineEndings("\r\n"));
     }
 
-    /// <summary>The prompt file's text: the fixed rules, then the helper's own instructions (when not blank).</summary>
-    public static string PromptWith(string instructions) =>
-        string.IsNullOrWhiteSpace(instructions)
-            ? SystemPrompt
-            : SystemPrompt + $"\n\n# Your own instructions ({InstructionsFile}; the owner edits them, and you may when asked)\n\n" + instructions.Trim() + "\n";
+    /// <summary>
+    /// The prompt file's text: the fixed rules, then the lessons from past runs (<see cref="Learning.LearningGuide.PlanningSection"/>,
+    /// when any), then the helper's own instructions (when not blank).
+    /// </summary>
+    public static string PromptWith(string instructions, string lessons = "")
+    {
+        var prompt = string.IsNullOrWhiteSpace(lessons) ? SystemPrompt : SystemPrompt + "\n\n" + lessons.Trim() + "\n";
+        return string.IsNullOrWhiteSpace(instructions)
+            ? prompt
+            : prompt + $"\n\n# Your own instructions ({InstructionsFile}; the owner edits them, and you may when asked)\n\n" + instructions.Trim() + "\n";
+    }
 
     /// <summary>A plan of many stages, read from the project, can take a few minutes.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -416,7 +422,8 @@ public static class TemplateHelper
         var instructions = await ReadInstructionsAsync(cancellationToken);
         // A file per request: two windows may ask at once.
         var promptFile = Path.Combine(WorkingDirectory, $"system-prompt-{Environment.ProcessId}-{Guid.NewGuid():n}.md");
-        await File.WriteAllTextAsync(promptFile, PromptWith(instructions), cancellationToken);
+        var lessons = Learning.LearningGuide.PlanningSection(Learning.LearningGuide.Load());
+        await File.WriteAllTextAsync(promptFile, PromptWith(instructions, lessons), cancellationToken);
         try
         {
             (int ExitCode, string StdOut, string StdErr) run;
